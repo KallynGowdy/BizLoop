@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "bizloop-ledger",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Imports new transactions once a day.
+  "triggers": { "crons": ["23 11 * * *"] },
+  "vars": {
+    // Transactions before this date are ignored.
+    "START_DATE": "2026-01-01",
+    "TIMEZONE": "America/New_York",
+    "BOOKS_TITLE": "BizLoop",
+    "PLAID_ENV": "production"
+  },
+  // The first deploy creates these, and writes their IDs here.
+  "d1_databases": [{ "binding": "DB", "migrations_dir": "migrations" }],
+  "kv_namespaces": [{ "binding": "KV" }],
+  "r2_buckets": [{ "binding": "FILES" }],
+  // Only for `npm run dev`: who you're signed in as.
+  "access": { "dev": { "aud": "local", "identity": { "email": "dev@localhost" } } }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "bizloop-google-ads",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "vars": {
+    // The most a campaign's daily budget can be set to, in the ad account's currency.
+    "MAX_DAILY_BUDGET": "100"
+  },
+  // The first deploy creates these, and writes their IDs here.
+  "d1_databases": [{ "binding": "DB", "migrations_dir": "migrations" }],
+  "kv_namespaces": [{ "binding": "KV" }],
+  // Only for `npm run dev`: who you're signed in as.
+  "access": { "dev": { "aud": "local", "identity": { "email": "dev@localhost" } } }
+}

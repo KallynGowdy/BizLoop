@@ -1,0 +1,17 @@
+{
+  "name": "@bizloop/google-ads",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote",
+    "sign-in": "node scripts/sign-in.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bizloop/mcp-kit": "*",
+    "zod": "^4.6.7"
+  }
+}

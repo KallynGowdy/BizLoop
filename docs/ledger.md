@@ -1,0 +1,90 @@
+# Ledger
+
+Your business's double-entry books. It's the same idea as keeping
+[Beancount](https://beancount.github.io/) files in a repository, but in a database that Claude
+can work with.
+
+- **Every day** it imports what's new from Stripe and your banks, picks an account for each
+  transaction by your rules, and saves a backup.
+- **When it isn't sure**, it marks the transaction as needing review. Ask Claude to go
+  through those with you.
+- **Nothing is lost.** Imported transactions can't be deleted, what the bank or Stripe said
+  can't be edited, and every change is recorded with who made it and what was there before.
+
+It handles USD only.
+
+## Settings
+
+`vars` in `workers/ledger/wrangler.jsonc` has the date your books start, your time zone and the
+name of your books. Set `START_DATE` before the first import. If Stripe or a bank held money
+before then, add an opening balance with `Equity:OpeningBalances` as the other side.
+
+## Stripe
+
+In the Stripe Dashboard, create a restricted key just for this. Give it **Read** access to
+Balance, Balance transactions, Charges, Payment Intents, Invoices and Checkout Sessions, and
+nothing else. Then, in `workers/ledger`:
+
+```bash
+npx wrangler secret put STRIPE_RESTRICTED_KEY
+```
+
+Ask Claude to open an income account for each product you sell, and to set it as that Stripe
+product's account. Sales of any other product need review.
+
+On Cloudflare's free plan, a Worker can make only 50 outside requests each time it runs,
+which is about a dozen sales. A bigger import stops partway, keeps what it has, and goes on from there
+the next time.
+
+## Banks and cards
+
+You need a [Plaid](https://dashboard.plaid.com) account. In `workers/ledger`:
+
+```bash
+npx wrangler secret put PLAID_CLIENT_ID
+npx wrangler secret put PLAID_SECRET
+openssl rand -base64 32 | npx wrangler secret put TOKEN_KEY
+```
+
+`PLAID_SECRET` is the **production** secret. `TOKEN_KEY` encrypts your banks' access tokens. If
+it's lost, you'd have to connect each bank again.
+
+Then ask Claude to connect your bank. It gives you a link to Plaid's sign-in page, and
+afterwards asks which ledger account each bank account is. Plaid's free trial allows 10
+connections, and deleting one doesn't give it back.
+
+If a bank wants you to sign in again, ask Claude to **repair** the connection. Connecting it a
+second time would import its transactions twice.
+
+If you pay a card from a connected bank, both sides of the payment must go to
+`Assets:Clearing:CardPayments`, or it's counted twice. Ask Claude to add a rule for the words
+your bank and card use.
+
+### Bank exports
+
+Some banks don't send everything to Plaid, such as debit card purchases. For those, open `/import` on the Worker's address and upload the bank's CSV export. It
+needs the columns `Date`, `Description`, and `Debit/Credit` or `Amount`, where money coming in is
+positive. Transactions that are already in the ledger aren't added again, so include some days
+that you've already exported.
+
+## Balances
+
+Each import also compares the ledger with what Stripe and each bank say they hold. A small
+difference can go away by the next day. One that stays means something is missing, counted
+twice or in the wrong account.
+
+## Reports
+
+Ask for a month or a year. Sales count in full on the day they're paid, and the monthly report
+says how much of that is for later months. The tax report groups expenses by lines of Schedule C,
+which is for a sole proprietor or a company with one owner that's taxed like one. Check it with
+whoever prepares your taxes.
+
+## Backups, and leaving
+
+A copy of the whole ledger is saved in R2 every day, as `backups/<date>.beancount`. You can also
+download it from `/ledger.beancount` on the Worker's address. Any Beancount tool can read it:
+
+```bash
+uvx --from beancount bean-check ledger.beancount
+```
