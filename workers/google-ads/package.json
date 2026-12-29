@@ -5,8 +5,6 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
-    "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote",
-    "sign-in": "node scripts/sign-in.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

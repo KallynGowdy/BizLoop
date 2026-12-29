@@ -160,5 +160,7 @@ vite.config.ts.timestamp-*
 .wrangler/
 .dev.vars
 
-# Who has which role
+# Your businesses, and the config that's made for each one
+/businesses.json
 /roles.json
+/workers/*/wrangler.*.jsonc

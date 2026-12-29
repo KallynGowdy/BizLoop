@@ -15,18 +15,18 @@ It handles USD only.
 
 ## Settings
 
-`vars` in `workers/ledger/wrangler.jsonc` has the date your books start, your time zone and the
-name of your books. Set `START_DATE` before the first import. If Stripe or a bank held money
+Under `ledger` in `businesses.json`, set the date that business's books start (`START_DATE`) and its
+time zone (`TIMEZONE`). Set `START_DATE` before the first import. If Stripe or a bank held money
 before then, add an opening balance with `Equity:OpeningBalances` as the other side.
 
 ## Stripe
 
 In the Stripe Dashboard, create a restricted key just for this. Give it **Read** access to
 Balance, Balance transactions, Charges, Payment Intents, Invoices and Checkout Sessions, and
-nothing else. Then, in `workers/ledger`:
+nothing else. Then, with your business's ID in place of `acme`:
 
 ```bash
-npx wrangler secret put STRIPE_RESTRICTED_KEY
+npm run wrangler -- acme ledger secret put STRIPE_RESTRICTED_KEY
 ```
 
 Ask Claude to open an income account for each product you sell, and to set it as that Stripe
@@ -38,12 +38,13 @@ the next time.
 
 ## Banks and cards
 
-You need a [Plaid](https://dashboard.plaid.com) account. In `workers/ledger`:
+You need a [Plaid](https://dashboard.plaid.com) account. With your business's ID in
+place of `acme`:
 
 ```bash
-npx wrangler secret put PLAID_CLIENT_ID
-npx wrangler secret put PLAID_SECRET
-openssl rand -base64 32 | npx wrangler secret put TOKEN_KEY
+npm run wrangler -- acme ledger secret put PLAID_CLIENT_ID
+npm run wrangler -- acme ledger secret put PLAID_SECRET
+openssl rand -base64 32 | npm run wrangler -- acme ledger secret put TOKEN_KEY
 ```
 
 `PLAID_SECRET` is the **production** secret. `TOKEN_KEY` encrypts your banks' access tokens. If

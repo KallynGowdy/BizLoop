@@ -1,4 +1,5 @@
-# Copy this to .dev.vars for `npm run dev`. `npm run sign-in -- --local` adds the rest.
+# Copy this to .dev.vars for `npm run dev`. `npm run sign-in -- --local`, in the top
+# folder, adds the rest.
 # Try another role: accountant, marketing or read-only.
 ROLES='{"dev@localhost": "owner"}'
 GOOGLE_ADS_DEVELOPER_TOKEN=

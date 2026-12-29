@@ -1,0 +1,19 @@
+{
+  "acme": {
+    "name": "Acme Goods",
+    "roles": {
+      "you@example.com": "owner",
+      "accountant@example.com": "accountant"
+    },
+    "ledger": { "START_DATE": "2026-01-01", "TIMEZONE": "America/New_York" },
+    "google-ads": { "MAX_DAILY_BUDGET": "100", "CUSTOMER_IDS": "123-456-7890" }
+  },
+  "sample-studio": {
+    "name": "Sample Studio",
+    "roles": {
+      "you@example.com": "owner",
+      "marketer@example.com": "marketing"
+    },
+    "ledger": { "START_DATE": "2026-06-01", "TIMEZONE": "America/Chicago" }
+  }
+}

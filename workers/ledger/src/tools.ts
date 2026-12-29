@@ -52,7 +52,7 @@ const bankName = z.string().regex(/^[a-z][a-z0-9_]*$/, 'Use lowercase letters, n
 export function ledgerServer(env: Env, person: Person, origin: string): McpServer {
   const db = env.DB;
   const who = person.email;
-  const server = mcpServer('bizloop-ledger', INSTRUCTIONS, person);
+  const server = mcpServer('ledger', env.BUSINESS, INSTRUCTIONS, person);
 
   server.registerTool(
     'ledger_status',
@@ -76,6 +76,7 @@ export function ledgerServer(env: Env, person: Person, origin: string): McpServe
         db.prepare('SELECT connection, plaid_id, name, mask, account FROM bank_accounts').all(),
       ]);
       return json({
+        business: env.BUSINESS,
         transactions: counts,
         attention: attention.results,
         balances,

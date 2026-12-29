@@ -14,7 +14,7 @@ export async function exportBeancount(env: Env): Promise<string> {
   const first = transactions[0]?.date ?? env.START_DATE;
   const opened = first < env.START_DATE ? first : env.START_DATE;
   const parts = [
-    `option "title" ${quote(env.BOOKS_TITLE)}\noption "operating_currency" "USD"\n`,
+    `option "title" ${quote(env.BUSINESS)}\noption "operating_currency" "USD"\n`,
     accounts
       .map(
         ({ name, tax_category, closed_on }) =>

@@ -55,11 +55,12 @@ async function accounts(db: D1Database): Promise<string[]> {
 
 async function page(env: Env, message: string, status = 200): Promise<Response> {
   const options = (await accounts(env.DB)).map((name) => `<option>${escapeHtml(name)}</option>`);
+  const business = escapeHtml(env.BUSINESS);
   const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Add a bank export</title>
+<title>${business}: add a bank export</title>
 <style>
   :root { color-scheme: light dark }
   body { font: 16px/1.5 system-ui; max-width: 32rem; margin: 3rem auto; padding: 0 1rem }
@@ -67,7 +68,7 @@ async function page(env: Env, message: string, status = 200): Promise<Response> 
   select, input { display: block; font: inherit; margin-top: .25rem; max-width: 100% }
   button { font: inherit; padding: .4rem 1rem }
 </style>
-<h1>Add a bank export</h1>
+<h1>Add a bank export to ${business}</h1>
 <p>Export some days you've already added too, so there's no gap. Transactions that are already in the ledger aren't added again.</p>
 ${message && `<p role="status"><strong>${escapeHtml(message)}</strong></p>`}
 <form method="post" enctype="multipart/form-data">

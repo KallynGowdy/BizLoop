@@ -4,7 +4,8 @@ export interface Env {
   FILES: R2Bucket;
   START_DATE: string;
   TIMEZONE: string;
-  BOOKS_TITLE: string;
+  /** The name of the business these books are for. */
+  BUSINESS: string;
   PLAID_ENV: string;
   /** A secret: who has which role. Nobody gets in without it. */
   ROLES?: string;

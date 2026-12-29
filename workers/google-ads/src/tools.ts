@@ -28,7 +28,7 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be like 2026-08-31');
 
 export function googleAdsServer(env: Env, person: Person): McpServer {
   const who = person.email;
-  const server = mcpServer('bizloop-google-ads', INSTRUCTIONS, person);
+  const server = mcpServer('google-ads', env.BUSINESS, INSTRUCTIONS, person);
 
   server.registerTool(
     'list_customers',
@@ -39,18 +39,11 @@ export function googleAdsServer(env: Env, person: Person): McpServer {
     },
     async () => {
       const google = new GoogleAds(env);
-      const manager = env.GOOGLE_ADS_LOGIN_CUSTOMER_ID?.replace(/-/g, '');
+      const underManager = await google.listUnderManager();
       return json({
+        business: env.BUSINESS,
         direct: await google.listCustomers(),
-        ...(manager && {
-          under_manager: await google.search(
-            manager,
-            `SELECT customer_client.id, customer_client.descriptive_name,
-               customer_client.currency_code, customer_client.manager, customer_client.status
-             FROM customer_client`,
-            1000,
-          ),
-        }),
+        ...(underManager && { under_manager: underManager }),
       });
     },
   );

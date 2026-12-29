@@ -22,7 +22,7 @@ export async function startConnection(env: Env, name: string, repair: boolean): 
   if (!repair && saved) throw new Error(`${name} is already connected. To fix it, use repair`);
 
   const link = await post<{ link_token: string; hosted_link_url: string }>('/link/token/create', {
-    client_name: env.BOOKS_TITLE,
+    client_name: env.BUSINESS,
     language: 'en',
     country_codes: ['US'],
     user: { client_user_id: 'bizloop' },

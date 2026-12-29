@@ -21,16 +21,18 @@ To build another tool, see [docs/adding-a-tool.md](docs/adding-a-tool.md).
 
 ## How it's organized
 
-- `workers/` has one folder for each tool. Each has its own D1 database, KV namespace and R2
-  bucket if it needs them, so a problem in one can't reach another's data.
+- Each business you list in `businesses.json` has its own copy of each tool, with its own data, keys and
+  roles. One command deploys them all.
+- `workers/` has one folder for each tool. Each copy has its own D1 database, KV namespace and
+  R2 bucket if it needs them, so a problem in one can't reach another's data.
 - `packages/mcp-kit` has what they share: checking who's signed in, serving MCP, retrying
   requests and recording changes.
 
 People sign in through Cloudflare Access, and each has a role: owner, accountant, marketing or
 read-only. See [docs/setup.md](docs/setup.md#3-choose-who-can-do-what).
 
-**This repository is public.** Your books, keys and account IDs never go in it, and neither do people's emails. They belong in
-D1, R2 and Worker secrets.
+**This repository is public.** Your books, keys, account IDs and people's emails never go in it. They
+belong in D1, R2, Worker secrets, and `businesses.json`, which Git ignores.
 
 ## Development
 

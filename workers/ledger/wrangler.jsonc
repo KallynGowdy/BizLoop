@@ -1,5 +1,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
+  // `npm run deploy` makes a copy of this for each business in businesses.json, with its own name,
+  // settings and storage. This one is for `npm run dev`.
   "name": "bizloop-ledger",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-15",
@@ -12,10 +14,10 @@
     // Transactions before this date are ignored.
     "START_DATE": "2026-01-01",
     "TIMEZONE": "America/New_York",
-    "BOOKS_TITLE": "BizLoop",
+    "BUSINESS": "Test business",
     "PLAID_ENV": "production"
   },
-  // The first deploy creates these, and writes their IDs here.
+  // The first deploy creates these.
   "d1_databases": [{ "binding": "DB", "migrations_dir": "migrations" }],
   "kv_namespaces": [{ "binding": "KV" }],
   "r2_buckets": [{ "binding": "FILES" }],

@@ -229,6 +229,38 @@ it('finds transactions by account, text and review', async () => {
   expect(JSON.parse(await callTool('list_transactions', { limit: 1 })).more).toBe(true);
 });
 
+it('says which business it is for', async () => {
+  expect(JSON.parse(await callTool('ledger_status')).business).toBe('Test business');
+  const other = { ...env, BUSINESS: '<Other> & "Sons"' };
+  const request = (path: string, init = {}) =>
+    worker.fetch(
+      new Request(`https://ledger.example.com${path}`, init) as never,
+      other,
+      context(),
+    ) as Promise<Response>;
+  expect(await (await request('/import')).text()).toContain(
+    'Add a bank export to &#60;Other&#62; &#38; &#34;Sons&#34;',
+  );
+  const answer = await request('/mcp', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'test', version: '1' },
+      },
+    }),
+  });
+  expect(await answer.text()).toContain('only for the business named');
+});
+
 describe('accounts', () => {
   const HOSTING = 'Expenses:Hosting';
   const rename = (account: string, new_name: string) =>

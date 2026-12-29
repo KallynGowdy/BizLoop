@@ -1,21 +1,27 @@
 /**
- * Signs in to Google Ads, and saves the sign-in as this Worker's secrets.
+ * Signs in to Google Ads for one business, and saves the sign-in as its Worker's secrets.
  *
- *   npm run sign-in               saves it for the deployed Worker
+ *   npm run sign-in -- acme       saves it for that business
  *   npm run sign-in -- --local    saves it in .dev.vars, for `npm run dev`
  *
  * Run it on your own computer. The refresh token is never printed.
  */
-import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import {
+  type Business,
+  findBusiness,
+  loadBusinesses,
+  saveSecrets,
+} from '../../../scripts/businesses.ts';
 
 const root = path.join(import.meta.dirname, '..');
-const local = process.argv.includes('--local');
+const business = process.argv.includes('--local') ? null : chosenBusiness();
+if (business) console.log(`Sign in as someone who can use the ads of ${business.name}.`);
 
 const prompt = createInterface({ input: process.stdin, output: process.stdout });
 const clientId = (await prompt.question('Client ID: ')).trim();
@@ -47,6 +53,18 @@ save({
   GOOGLE_CLIENT_SECRET: clientSecret,
   GOOGLE_REFRESH_TOKEN: result.refresh_token,
 });
+
+/** Checked first, so nobody signs in for nothing. */
+function chosenBusiness(): Business {
+  try {
+    const found = findBusiness(loadBusinesses(), process.argv[2]);
+    if (!found.tools.has('google-ads')) throw new Error(`${found.id} doesn't use google-ads`);
+    return found;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+}
 
 function askInBrowser(): Promise<{ code: string; redirect: string }> {
   return new Promise((resolve, reject) => {
@@ -84,7 +102,7 @@ function askInBrowser(): Promise<{ code: string; redirect: string }> {
 }
 
 function save(secrets: Record<string, string>): void {
-  if (local) {
+  if (!business) {
     const file = path.join(root, '.dev.vars');
     const kept = (existsSync(file) ? readFileSync(file, 'utf8') : '')
       .split('\n')
@@ -94,12 +112,5 @@ function save(secrets: Record<string, string>): void {
     console.log('Saved in .dev.vars');
     return;
   }
-  // Goes over stdin, so other programs can't see it in the command.
-  const { status } = spawnSync('npx', ['wrangler', 'secret', 'bulk'], {
-    cwd: root,
-    input: JSON.stringify(secrets),
-    stdio: ['pipe', 'inherit', 'inherit'],
-    shell: process.platform === 'win32',
-  });
-  process.exitCode = status ?? 1;
+  if (!saveSecrets(business, 'google-ads', secrets)) process.exitCode = 1;
 }

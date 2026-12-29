@@ -8,12 +8,23 @@ import type { Person } from './access.ts';
  */
 export const READ_ONLY = { readOnlyHint: true } as const;
 
-/** A server that offers a person only the tools their role allows. */
-export function mcpServer(name: string, instructions: string, person: Person): McpServer {
+/**
+ * A server that offers a person only the tools their role allows. It says which business it's
+ * for, because someone can be connected to the same tool for several.
+ */
+export function mcpServer(
+  tool: string,
+  business: string,
+  about: string,
+  person: Person,
+): McpServer {
+  const instructions = `This is only for the business named ${JSON.stringify(business)}. Other \
+businesses have their own copies of these tools. If it isn't clear which business the person means, \
+ask before changing anything.\n\n${about}`;
   const reader = `\n\nThis person's role (${person.role}) can only read here. Tools that change \
 things are turned off. If they ask for a change, say that someone with another role has to make it.`;
   const server = new McpServer(
-    { name, version: '1.0.0' },
+    { name: `bizloop-${tool}`, title: `${business} ${tool}`, version: '1.0.0' },
     { instructions: person.canChange ? instructions : instructions + reader },
   );
   if (!person.canChange) {
@@ -21,11 +32,11 @@ things are turned off. If they ask for a change, say that someone with another r
       ...args: unknown[]
     ) => ReturnType<McpServer['registerTool']>;
     server.registerTool = ((
-      tool: string,
+      name: string,
       config: { annotations?: { readOnlyHint?: boolean } },
       run: unknown,
     ) => {
-      const registered = register(tool, config, run);
+      const registered = register(name, config, run);
       // Leaves it out of the list, and refuses a call to it.
       if (config.annotations?.readOnlyHint !== true) registered.disable();
       return registered;

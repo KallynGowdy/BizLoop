@@ -3,6 +3,10 @@ export interface Env {
   KV: KVNamespace;
   /** The most a campaign's daily budget can be set to, in the ad account's currency. */
   MAX_DAILY_BUDGET: string;
+  /** The only ad accounts it can use, with commas in between. Empty means all of them. */
+  CUSTOMER_IDS: string;
+  /** The name of the business these ads are for. */
+  BUSINESS: string;
   /** A secret: who has which role. Nobody gets in without it. */
   ROLES?: string;
   // Secrets.

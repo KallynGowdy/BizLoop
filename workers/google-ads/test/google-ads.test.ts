@@ -116,6 +116,41 @@ describe('roles', () => {
   });
 });
 
+describe("another business's ad accounts", () => {
+  const OTHER = '9999999999';
+  const only = async (name: string, args: Sent, CUSTOMER_IDS: string) => {
+    const before = env.CUSTOMER_IDS;
+    env.CUSTOMER_IDS = CUSTOMER_IDS;
+    try {
+      return await callTool(name, args);
+    } finally {
+      env.CUSTOMER_IDS = before;
+    }
+  };
+
+  it('are refused and left out, without asking Google', async () => {
+    const { id } = await draft(enable);
+    google.requests = [];
+    const args = { customer_id: CUSTOMER, query: 'SELECT campaign.id FROM campaign' };
+    const changes = { customer_id: CUSTOMER, summary: 'Test', changes: [enable] };
+    await expect(only('query', args, OTHER)).rejects.toThrow("isn't one of Test business's");
+    await expect(only('draft_changes', changes, OTHER)).rejects.toThrow("isn't one of");
+    // It was drafted before the account was taken away.
+    await expect(only('publish_draft', { draft_id: id }, OTHER)).rejects.toThrow("isn't one of");
+    expect(google.requests).toHaveLength(0);
+    expect(JSON.parse(await only('list_customers', {}, OTHER)).direct).toEqual([]);
+  });
+
+  it("doesn't get in the way of the business's own", async () => {
+    const ids = `999-999-9999, 123-456-7890`;
+    expect(JSON.parse(await only('list_customers', {}, ids))).toEqual({
+      business: 'Test business',
+      direct: [CUSTOMER],
+    });
+    await only('query', { customer_id: CUSTOMER, query: 'SELECT campaign.id FROM campaign' }, ids);
+  });
+});
+
 describe('reading', () => {
   it('reads pages until it has enough, with one access token', async () => {
     google.pages = 5;

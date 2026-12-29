@@ -1,25 +1,42 @@
 # Setup
 
-Do this once for each tool. The examples use `ledger`. For Google Ads, use `google-ads`.
-
 You need a Cloudflare account with [Zero Trust](https://developers.cloudflare.com/cloudflare-one/setup/)
 turned on. It's what signs you in.
 
-## 1. Deploy it
+Each business has its own copy of each tool, with its own address, database, keys and roles.
+Nothing is shared between them, so one business's books can't end up in another's. Steps 2, 4 and 5
+are done once for each copy. After that, one command updates them all.
+
+## 1. List your businesses and deploy
 
 ```bash
 npm install
 npx wrangler login
-cd workers/ledger
-npm run deploy
+cp businesses.example.json businesses.json
 ```
 
-The first deploy creates its storage and writes the IDs to `wrangler.jsonc`. Commit them, so
-that later deploys use the same storage. They aren't secret.
+In `businesses.json`, give each business:
 
-At this point it refuses every request, because nobody can sign in or has a role yet.
+- **An ID**, such as `acme`. It's part of the address and of the database's name, so **don't change it
+  later**: the business would start again with empty books.
+- **A name**, which Claude, Plaid's sign-in page and the exported books show.
+- **Roles**, which say who can do what. See [step 3](#3-choose-who-can-do-what).
+- **The tools it uses**, `ledger` and `google-ads`, each with its settings. Leave out a tool to not
+  have it. The settings and their defaults are under `vars` in `workers/<tool>/wrangler.jsonc`.
+
+Git ignores this file, because the repository is public. **Keep a copy of it somewhere safe.**
+
+```bash
+npm run deploy                    # every business
+npm run deploy -- acme            # one business
+npm run deploy -- acme ledger     # one of its tools
+```
+
+At this point they refuse every request, because nobody can sign in yet.
 
 ## 2. Put it behind Cloudflare Access
+
+The Workers are named like `bizloop-acme-ledger`. For each one:
 
 1. In the Cloudflare dashboard, open **Workers & Pages**, choose the Worker, and open its
    **Access** tab.
@@ -47,36 +64,53 @@ Access signs you in again when its grant runs out. One or two weeks is a good le
 **Every role can read everything**, including all of your books. Anyone without a role is refused,
 even if Access lets them in.
 
-1. In the top folder, copy `roles.example.json` to `roles.json`, and give each person's email a role.
-   Git ignores this file, so nobody's email ends up in the repository.
-2. Save it for every tool, or only for the ones you name:
+Roles are separate for each business, so someone can be an accountant for one and have no access to
+another. They're in `businesses.json`, and `npm run deploy` saves them. To change only them:
 
-   ```bash
-   npm run roles
-   npm run roles -- ledger
-   ```
+```bash
+npm run roles              # every business
+npm run roles -- acme      # one business
+```
 
-Do this again whenever you change the file. It replaces the old list right away. To remove someone,
-take them out of `roles.json` and out of Access.
+It replaces the old list right away. To remove someone, take them out of `businesses.json` and out of
+Access.
 
 ## 4. Give it its keys
 
-See [ledger](ledger.md) or [Google Ads](google-ads.md).
+Each business has its own keys. See [ledger](ledger.md) or [Google Ads](google-ads.md).
+
+`npm run wrangler -- <business> <tool> ...` runs any Wrangler command for one business's copy.
 
 ## 5. Connect it
 
 The address is the Worker's own, with `/mcp` at the end, such as
-`https://bizloop-ledger.example.workers.dev/mcp`.
+`https://bizloop-acme-ledger.example.workers.dev/mcp`.
 
-- **Claude:** in **Settings → Connectors**, add a custom connector with that address.
-- **Claude Code:** `claude mcp add --transport http bizloop-ledger <address>`
+- **Claude:** in **Settings → Connectors**, add a custom connector with that address. Put the business in
+  its name, such as "Acme ledger".
+- **Claude Code:** `claude mcp add --transport http acme-ledger <address>`
 
-Then ask "what needs attention in my ledger?"
+Then ask "what needs attention in Acme's ledger?"
 
 ## Later deploys
 
-Run `npm run deploy` again. It updates the code first and the database second, so a new tool
+Run `npm run deploy` again. It updates every business, the code first and the database
+second, so a new tool
 can fail for a few seconds in between.
+
+## Adding a business
+
+Add it to `businesses.json`, run `npm run deploy -- <business>`, and do steps 2, 4 and 5 for it.
+
+Cloudflare's free plan allows 5 scheduled jobs and 10 databases in an account. A business with both
+tools uses 1 and 2 of them, so it has room for 5 businesses. Taking a business out of the file doesn't
+delete its Workers or its data.
+
+## If you deployed before there were businesses
+
+Add `"existing": true` to the business that those Workers belong to. It keeps using `bizloop-ledger` and
+`bizloop-google-ads`, with the same address, keys and data. Only one business can have this. Keep the
+storage IDs that Wrangler wrote to `wrangler.jsonc`; other businesses never use them.
 
 ## If something's wrong
 
@@ -88,4 +122,4 @@ can fail for a few seconds in between.
 | "no such table"                                      | The database wasn't set up. Run `npm run deploy` again           |
 | The client can't sign in                             | Managed OAuth is off, or the client's redirect URI isn't allowed |
 
-`npx wrangler tail` shows a Worker's log as it runs.
+`npm run wrangler -- acme ledger tail` shows a Worker's log as it runs.

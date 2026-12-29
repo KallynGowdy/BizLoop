@@ -29,7 +29,15 @@ interface Failure {
 }
 
 export class GoogleAds {
+  private readonly manager: string | undefined;
+  /** The only ad accounts this can use, or empty for all of them. */
+  private readonly allowed: string[];
+
   constructor(private readonly env: Env) {
+    this.manager = env.GOOGLE_ADS_LOGIN_CUSTOMER_ID?.replace(/-/g, '');
+    this.allowed = env.CUSTOMER_IDS.split(',')
+      .map((id) => id.replace(/[-\s]/g, ''))
+      .filter(Boolean);
     for (const name of [
       'GOOGLE_ADS_DEVELOPER_TOKEN',
       'GOOGLE_CLIENT_ID',
@@ -45,11 +53,33 @@ export class GoogleAds {
     const { resourceNames = [] } = await this.request<{ resourceNames?: string[] }>(
       'customers:listAccessibleCustomers',
     );
-    return resourceNames.map((name) => name.replace('customers/', ''));
+    return resourceNames
+      .map((name) => name.replace('customers/', ''))
+      .filter((id) => this.isAllowed(id));
+  }
+
+  /** The accounts under the manager account, if there is one. */
+  async listUnderManager(): Promise<Row[] | null> {
+    if (!this.manager) return null;
+    const rows = await this.readAll(
+      this.manager,
+      `SELECT customer_client.id, customer_client.descriptive_name,
+         customer_client.currency_code, customer_client.manager, customer_client.status
+       FROM customer_client`,
+      1000,
+    );
+    return rows.filter((row) =>
+      this.isAllowed(String((row.customerClient as { id?: unknown } | undefined)?.id)),
+    );
   }
 
   /** Runs a GAQL query, which can only read. Stops once it has `limit` rows. */
   async search(customerId: string, query: string, limit: number): Promise<Row[]> {
+    this.requireAllowed(customerId);
+    return this.readAll(customerId, query, limit);
+  }
+
+  private async readAll(customerId: string, query: string, limit: number): Promise<Row[]> {
     const rows: Row[] = [];
     let pageToken: string | undefined;
     do {
@@ -73,6 +103,7 @@ export class GoogleAds {
 
   /** Asks Google to check changes without making them. */
   async validate(customerId: string, operations: Operation[]): Promise<void> {
+    this.requireAllowed(customerId);
     await this.request(`customers/${customerId}/googleAds:mutate`, {
       mutateOperations: operations,
       validateOnly: true,
@@ -84,6 +115,7 @@ export class GoogleAds {
    * seemed to fail may have worked.
    */
   async mutate(customerId: string, operations: Operation[]): Promise<string[]> {
+    this.requireAllowed(customerId);
     const { mutateOperationResponses: responses = [] } = await this.request<{
       mutateOperationResponses?: Record<string, { resourceName?: string }>[];
     }>(
@@ -96,8 +128,19 @@ export class GoogleAds {
     );
   }
 
+  private isAllowed(customerId: string): boolean {
+    return !this.allowed.length || this.allowed.includes(customerId);
+  }
+
+  private requireAllowed(customerId: string): void {
+    if (!this.isAllowed(customerId)) {
+      throw new GoogleRefusal(
+        `Ad account ${customerId} isn't one of ${this.env.BUSINESS}'s. Use list_customers`,
+      );
+    }
+  }
+
   private async request<T>(path: string, body?: unknown, attempts?: number): Promise<T> {
-    const manager = this.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID?.replace(/-/g, '');
     const response = await fetchWithRetry(
       `${API}/${path}`,
       {
@@ -105,7 +148,7 @@ export class GoogleAds {
         headers: {
           Authorization: `Bearer ${await this.accessToken()}`,
           'developer-token': this.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? '',
-          ...(manager && { 'login-customer-id': manager }),
+          ...(this.manager && { 'login-customer-id': this.manager }),
           ...(body ? { 'Content-Type': 'application/json' } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
@@ -139,7 +182,7 @@ export class GoogleAds {
       const reason = result?.error ?? `HTTP ${response.status}`;
       throw new GoogleRefusal(
         reason === 'invalid_grant'
-          ? 'The Google sign-in has expired. Run `npm run sign-in` again. See docs/google-ads.md'
+          ? 'The Google sign-in has expired. Run the sign-in again. See docs/google-ads.md'
           : `Google refused the sign-in (${reason})`,
       );
     }
