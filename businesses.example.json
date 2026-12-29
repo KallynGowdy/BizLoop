@@ -1,0 +1,16 @@
+{
+  "acme": {
+    "name": "Acme Goods",
+    "settings": {
+      "START_DATE": "2026-01-01",
+      "TIMEZONE": "America/New_York",
+      "MAX_DAILY_BUDGET": "100",
+      "CUSTOMER_IDS": "123-456-7890"
+    }
+  },
+  "sample-studio": {
+    "name": "Sample Studio",
+    "areas": ["ledger"],
+    "settings": { "START_DATE": "2026-06-01", "TIMEZONE": "America/Chicago" }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  // These come from shadcn/ui as they are, so that they're easy to update.
+  "files": { "includes": ["**", "!dashboard/src/components/ui"] },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "linter": {
+    // It suggests Math.max for dates too, which are strings here.
+    "rules": { "complexity": { "useMathMinMax": "off" } }
+  },
+  "javascript": { "formatter": { "quoteStyle": "single" } }
+}

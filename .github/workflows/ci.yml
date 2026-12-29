@@ -1,0 +1,34 @@
+name: Checks
+
+# The tests use made-up data, so this has no secrets.
+on:
+  pull_request:
+  # deploy.yml runs these for main, before it deploys.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      # Builds the Worker without deploying it.
+      - run: npx wrangler deploy --dry-run
