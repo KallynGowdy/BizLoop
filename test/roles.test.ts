@@ -13,6 +13,7 @@ const LEDGER = [
   'monthly_report',
   'tax_report',
   'list_rules',
+  'list_stripe_accounts',
 ];
 const ADS = [
   'list_ad_accounts',
