@@ -163,6 +163,92 @@ it('finds transactions by account, text and review', async () => {
   expect(JSON.parse(await callTool('list_transactions', { limit: 1 })).more).toBe(true);
 });
 
+describe('summarize', () => {
+  const ask = async (question: object) =>
+    JSON.parse(await callTool('summarize', { account: 'Expenses', ...question }));
+
+  it('adds up by payee, account and month', async () => {
+    await add('2026-03-31', 'Expenses:Hosting', '1.10');
+    await add('2026-04-01', 'Expenses:Hosting', '2.20');
+    await add('2026-04-02', 'Expenses:Software', '30.00');
+    await add('2026-04-03', 'Income:Sales', '-99.00');
+    await imported(-1234, { payee: '', narration: 'Coffee' }).catch(() => {}); // it's saved
+    expect(await ask({ group_by: ['payee'] })).toEqual({
+      total: { amount: '45.64', transactions: 4, to_review: 1 },
+      groups: [
+        { payee: 'Acme', amount: '33.30', transactions: 3, to_review: 0 },
+        { payee: 'Coffee', amount: '12.34', transactions: 1, to_review: 1 },
+      ],
+      more: false,
+    });
+    const april = await ask({
+      group_by: ['month', 'account'],
+      from: '2026-04-01',
+      to: '2026-04-30',
+    });
+    expect(april.groups).toMatchObject([
+      { month: '2026-04', account: 'Expenses:Software', amount: '30.00' },
+      { month: '2026-04', account: 'Expenses:Hosting', amount: '2.20' },
+    ]);
+    expect((await ask({ account: 'Expenses:Host', group_by: ['month'] })).groups).toEqual([]);
+    expect((await ask({ group_by: ['month'], text: 'coff' })).total.amount).toBe('12.34');
+  });
+
+  it('counts a split transaction once, and totals what the limit leaves out', async () => {
+    await callTool('add_transaction', {
+      date: '2026-05-01',
+      payee: 'Acme',
+      description: 'Split',
+      postings: [
+        { account: 'Expenses:Hosting', amount: '1.00' },
+        { account: 'Expenses:Software', amount: '2.00' },
+        { account: CHECKING, amount: '-3.00' },
+      ],
+    });
+    const { total, groups, more } = await ask({ group_by: ['account'], limit: 1 });
+    expect(total).toEqual({ amount: '3.00', transactions: 1, to_review: 0 });
+    expect(groups).toHaveLength(1);
+    expect(more).toBe(true);
+  });
+});
+
+it('shows the history of a transaction, even a deleted one', async () => {
+  const { id } = await add('2026-08-31', 'Expenses:Hosting', '12.34');
+  await add('2026-08-31', 'Expenses:Hosting', '1.00');
+  await callTool('update_transaction', { id, payee: 'Renamed' });
+  await callTool('delete_transaction', { id });
+  const list = async (filter: Record<string, unknown>) =>
+    JSON.parse(await callTool('list_changes', filter));
+  const { changes: history } = await list({ transaction_id: id });
+  expect(history.map((change: { action: string }) => change.action)).toEqual([
+    'delete_transaction',
+    'update_transaction',
+    'add_transaction',
+  ]);
+  expect(history[1]).toMatchObject({
+    who: 'owner@example.com',
+    details: { before: { payee: 'Acme' }, after: { payee: 'Renamed' } },
+  });
+  expect(history[0].details.postings[0]).toMatchObject({ amount: '12.34' });
+  const first = await list({ limit: 3 });
+  expect(first.more).toBe(true);
+  const rest = await list({ limit: 3, before_id: first.changes[2].id });
+  expect(rest).toMatchObject({ changes: [{ action: 'add_transaction' }], more: false });
+  expect((await list({ action: 'delete_transaction' })).changes).toHaveLength(1);
+});
+
+it('finds each categorized transaction in the history', async () => {
+  const { id } = await imported();
+  await callTool('categorize_transactions', { items: [{ id, account: 'Expenses:Software' }] });
+  const { changes: history } = JSON.parse(await callTool('list_changes', { transaction_id: id }));
+  expect(history).toMatchObject([
+    {
+      action: 'categorize_transactions',
+      details: { before: 'Expenses:Uncategorized', after: 'Expenses:Software' },
+    },
+  ]);
+});
+
 describe('reports', () => {
   it('shows profit, what the business is worth, and undelivered sales', async () => {
     await add('2026-07-15', 'Income:Sales', '-50.00');

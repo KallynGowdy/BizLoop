@@ -102,7 +102,7 @@ export async function categorize(
         .prepare('UPDATE postings SET account = ? WHERE transaction_id = ? AND position = ?')
         .bind(account, id, other.position),
       db.prepare('UPDATE transactions SET needs_review = 0 WHERE id = ?').bind(id),
-      logChange(db, who, 'categorize', { id, before: other.account, after: account }),
+      logChange(db, who, 'categorize_transactions', { id, before: other.account, after: account }),
     );
   }
   await db.batch(statements);

@@ -73,6 +73,12 @@ Each import also compares the ledger with what Stripe and each bank say they hol
 difference can go away by the next day. One that stays means something is missing, counted
 twice or in the wrong account.
 
+## Questions
+
+Ask things like "what did I spend with each company from March to May?" or "how much was hosting
+each month?" The ledger adds up the answer itself, so Claude doesn't have to. You can also ask who
+changed a transaction, and what it was before.
+
 ## Reports
 
 Ask for a month or a year. Sales count in full on the day they're paid, and the monthly report
