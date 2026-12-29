@@ -9,6 +9,7 @@ import { experimental_readRawConfig as readConfig } from 'wrangler';
 import { parseRoles } from '../packages/mcp-kit/src/roles.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
+const WRANGLER = path.join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
 
 export interface Business {
   id: string;
@@ -95,13 +96,13 @@ export function parseBusinesses(json: string, toolsThereAre: string[]): Business
 
 /**
  * The config for one business's copy of a tool. `base` is the tool's own wrangler.jsonc, and
- * `last` is what this made the last time.
+ * `namespaces` has the KV namespaces that are already in the Cloudflare account.
  */
 export function businessConfig(
   base: WranglerConfig,
   business: Business,
   tool: string,
-  last?: WranglerConfig,
+  namespaces: { id: string; title: string }[] = [],
 ): WranglerConfig {
   const settings = business.tools.get(tool);
   if (!settings) throw new Error(`${business.id} doesn't use ${tool}`);
@@ -131,16 +132,26 @@ export function businessConfig(
     ...(base.r2_buckets && {
       r2_buckets: base.r2_buckets.map(({ binding }) => ({ binding, bucket_name: named(binding) })),
     }),
-    // These can't be named here. Wrangler writes the ID to the file when it makes one, which
-    // matters if the rest of that deploy fails.
+    // These can't be named here, so this finds the one with the name Wrangler gives it. It's
+    // needed only if a first deploy failed after making it.
     ...(base.kv_namespaces && {
       kv_namespaces: base.kv_namespaces.map(({ binding }) => {
-        const made =
-          last?.name === name && last.kv_namespaces?.find((item) => item.binding === binding);
-        return made || { binding };
+        const made = namespaces.find((namespace) => namespace.title === named(binding));
+        return { binding, ...(made && { id: made.id }) };
       }),
     }),
   };
+}
+
+/** The KV namespaces in the Cloudflare account. */
+export function listNamespaces(): { id: string; title: string }[] {
+  const { status, stdout } = spawnSync(process.execPath, [WRANGLER, 'kv', 'namespace', 'list'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: ['inherit', 'pipe', 'inherit'],
+  });
+  if (status !== 0) throw new Error("Couldn't list the KV namespaces in your Cloudflare account");
+  return JSON.parse(stdout.slice(stdout.indexOf('[')));
 }
 
 /** Runs Wrangler on one business's copy of a tool. Returns whether it worked. */
@@ -148,20 +159,17 @@ export function runWrangler(
   business: Business,
   tool: string,
   args: string[],
-  input?: string,
+  { input, namespaces }: { input?: string; namespaces?: { id: string; title: string }[] } = {},
 ): boolean {
   const cwd = path.join(ROOT, 'workers', tool);
   // Next to the tool's own config, because the paths in it are relative.
   const file = `wrangler.${business.id}.jsonc`;
-  const read = (name: string) =>
-    readConfig({ config: path.join(cwd, name) }).rawConfig as WranglerConfig;
-  const last = existsSync(path.join(cwd, file)) ? read(file) : undefined;
-  const config = businessConfig(read('wrangler.jsonc'), business, tool, last);
+  const base = readConfig({ config: path.join(cwd, 'wrangler.jsonc') }).rawConfig;
+  const config = businessConfig(base as WranglerConfig, business, tool, namespaces);
   writeFileSync(path.join(cwd, file), `${JSON.stringify(config, null, 2)}\n`);
 
   // Run without a shell, so that nothing in the arguments is taken as a command.
-  const wrangler = path.join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
-  const { status } = spawnSync(process.execPath, [wrangler, ...args, '--config', file], {
+  const { status } = spawnSync(process.execPath, [WRANGLER, ...args, '--config', file], {
     cwd,
     ...(input !== undefined && { input }),
     stdio: [input === undefined ? 'inherit' : 'pipe', 'inherit', 'inherit'],
@@ -175,7 +183,7 @@ export function saveSecrets(
   secrets: Record<string, string>,
 ): boolean {
   // Goes over stdin, so other programs can't see it in the command.
-  return runWrangler(business, tool, ['secret', 'bulk'], JSON.stringify(secrets));
+  return runWrangler(business, tool, ['secret', 'bulk'], { input: JSON.stringify(secrets) });
 }
 
 export function findBusiness(businesses: Business[], id: string | undefined): Business {

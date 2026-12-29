@@ -77,7 +77,7 @@ Access.
 
 ## 4. Give it its keys
 
-Each business has its own keys. See [ledger](ledger.md) or [Google Ads](google-ads.md).
+Each business has its own keys, saved as secrets of its own Workers. Deploying doesn't change them. See [ledger](ledger.md) or [Google Ads](google-ads.md).
 
 `npm run wrangler -- <business> <tool> ...` runs any Wrangler command for one business's copy.
 
@@ -98,9 +98,35 @@ Run `npm run deploy` again. It updates every business, the code first and the da
 second, so a new tool
 can fail for a few seconds in between.
 
+## Deploy automatically
+
+`.github/workflows/deploy.yml` checks and then deploys every business each time something is merged to
+`main`. Set it up once, in the repository's settings on GitHub:
+
+1. In Cloudflare, under **Account API tokens**, create a token from the **Edit Cloudflare Workers**
+   template. Add permission to edit **D1**, and limit it to your account.
+2. In GitHub, under **Settings → Environments**, create an environment named `production`.
+   - Under **Deployment branches and tags**, allow only `main`. Otherwise, anyone who can push a branch
+     could use the token.
+   - Turn on **Required reviewers** and add yourself, so that each deploy waits for you.
+3. Add these to the environment's secrets, not the repository's:
+   - `CLOUDFLARE_API_TOKEN`: the token. **It can read and change every business's books**, so don't
+     keep it anywhere else.
+   - `BUSINESSES_JSON`: everything in your `businesses.json`. With the
+     [GitHub CLI](https://cli.github.com): `gh secret set BUSINESSES_JSON --env production < businesses.json`
+   - `CLOUDFLARE_ACCOUNT_ID`, if the token can use more than one account.
+
+**Set `BUSINESSES_JSON` again each time you change `businesses.json`**, or the next deploy brings back the
+old settings. It never changes roles, so that an old copy can't let someone back in. Save those with
+`npm run roles`, also after a new business's first deploy.
+
+The repository is public, and so are its logs, so the workflow doesn't show what Wrangler said. If a
+deploy fails, it gives Cloudflare's error codes. Run `npm run deploy` on your own computer to see the
+rest. It's safe to run again.
+
 ## Adding a business
 
-Add it to `businesses.json`, run `npm run deploy -- <business>`, and do steps 2, 4 and 5 for it.
+Add it to `businesses.json` (and `BUSINESSES_JSON`, if you deploy automatically), run `npm run deploy -- <business>`, and do steps 2, 4 and 5 for it.
 
 Cloudflare's free plan allows 5 scheduled jobs and 10 databases in an account. A business with both
 tools uses 1 and 2 of them, so it has room for 5 businesses. Taking a business out of the file doesn't

@@ -42,10 +42,12 @@ test('each business has its own Worker, storage and settings', () => {
     kv_namespaces: [{ binding: 'KV' }],
     r2_buckets: [{ binding: 'FILES', bucket_name: 'bizloop-acme-ledger-files' }],
   });
-  const made = { ...config, kv_namespaces: [{ binding: 'KV', id: 'acme-kv' }] };
-  assert.deepEqual(businessConfig(base, one, 'ledger', made), made);
-  // A copied file doesn't bring the other business's storage with it.
-  assert.deepEqual(businessConfig(base, two, 'ledger', made).kv_namespaces, [{ binding: 'KV' }]);
+  // Finds its own namespace again, and never another business's.
+  const there = [{ id: 'acme-kv', title: 'bizloop-acme-ledger-kv' }];
+  const namespaces = (business: Business) =>
+    businessConfig(base, business, 'ledger', there).kv_namespaces;
+  assert.deepEqual(namespaces(one), [{ binding: 'KV', id: 'acme-kv' }]);
+  assert.deepEqual(namespaces(two), [{ binding: 'KV' }]);
 });
 
 test('an existing business keeps its Worker and storage', () => {
