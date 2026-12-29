@@ -10,11 +10,11 @@ Reads your campaigns, ads, keywords and results, and changes them once you agree
 3. Once you agree, Claude **publishes** the draft.
 
 A draft can be published only once, and only if what it changes is still as it was when it was
-drafted. New ads start paused. Under `google-ads` in
-`businesses.json`, set `MAX_DAILY_BUDGET` to the highest daily budget you'd ever want for that business, because it refuses anything higher.
+drafted. New ads start paused. In the business's
+`settings` in `businesses.json`, set `MAX_DAILY_BUDGET` to the highest daily budget you'd ever want for that business, because it refuses anything higher.
 
 Publishing is a separate tool, so your MCP client can ask you each time. **Don't set
-`publish_draft` to run without asking.**
+`publish_ad_draft` to run without asking.**
 
 It can create and edit responsive search ads, turn ads, ad groups and campaigns on or off, change
 daily budgets, and add keywords. It can read everything.
@@ -32,7 +32,7 @@ daily budgets, and add keywords. It can read everything.
 5. With your business's ID in place of `acme`:
 
    ```bash
-   npm run wrangler -- acme google-ads secret put GOOGLE_ADS_DEVELOPER_TOKEN
+   npm run wrangler -- acme secret put GOOGLE_ADS_DEVELOPER_TOKEN
    npm run sign-in -- acme
    ```
 
@@ -42,16 +42,16 @@ daily budgets, and add keywords. It can read everything.
 6. If you reach your ad account through a manager account, save the manager's ID too:
 
    ```bash
-   npm run wrangler -- acme google-ads secret put GOOGLE_ADS_LOGIN_CUSTOMER_ID
+   npm run wrangler -- acme secret put GOOGLE_ADS_LOGIN_CUSTOMER_ID
    ```
 
 ## More than one business
 
 If the same Google sign-in or manager account can reach several businesses' ads, set `CUSTOMER_IDS`
-under each business's `google-ads` in `businesses.json`, then deploy. It refuses to read or change
+in each business's `settings` in `businesses.json`, then deploy. It refuses to read or change
 any other ad account. Left empty, it can use every account the sign-in can reach.
 
 ## API versions
 
-The version is in `src/google.ts`. Google retires each one about a year after its release, so check
+The version is in `src/google-ads/google.ts`. Google retires each one about a year after its release, so check
 its [sunset dates](https://developers.google.com/google-ads/api/docs/sunset-dates) now and then.

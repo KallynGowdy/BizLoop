@@ -3,9 +3,9 @@
 You need a Cloudflare account with [Zero Trust](https://developers.cloudflare.com/cloudflare-one/setup/)
 turned on. It's what signs you in.
 
-Each business has its own copy of each tool, with its own address, database, keys and roles.
-Nothing is shared between them, so one business's books can't end up in another's. Steps 2, 4 and 5
-are done once for each copy. After that, one command updates them all.
+Each business has its own Worker, with its own address, database, keys and roles, and is one connector
+in Claude. Nothing is shared between businesses, so one's books can't end up in another's. Do steps 2, 3
+and 4 once for each business. After that, one command updates them all.
 
 ## 1. List your businesses and deploy
 
@@ -19,84 +19,83 @@ In `businesses.json`, give each business:
 
 - **An ID**, such as `acme`. It's part of the address and of the database's name, so **don't change it
   later**: the business would start again with empty books.
-- **A name**, which Claude, Plaid's sign-in page and the exported books show.
-- **Roles**, which say who can do what. See [step 3](#3-choose-who-can-do-what).
-- **The tools it uses**, `ledger` and `google-ads`, each with its settings. Leave out a tool to not
-  have it. The settings and their defaults are under `vars` in `workers/<tool>/wrangler.jsonc`.
+- **`name`**, which Claude, Plaid's sign-in page and the exported books show.
+- **`roles`**, which say who can do what:
+
+  | Role         | Ledger          | Google Ads      |
+  | ------------ | --------------- | --------------- |
+  | `owner`      | Read and change | Read and change |
+  | `accountant` | Read and change | Read            |
+  | `marketing`  | Read            | Read and change |
+  | `read-only`  | Read            | Read            |
+
+  **Every role can read everything**, including all of the books. Roles are separate for each business,
+  and anyone without one is refused.
+
+- **`areas`**, only if it doesn't use all of them: `["ledger"]` or `["google-ads"]`.
+- **`settings`**. They're explained, with their defaults, under `vars` in `wrangler.jsonc`.
 
 Git ignores this file, because the repository is public. **Keep a copy of it somewhere safe.**
 
 ```bash
 npm run deploy                    # every business
 npm run deploy -- acme            # one business
-npm run deploy -- acme ledger     # one of its tools
 ```
 
-At this point they refuse every request, because nobody can sign in yet.
+At this point it refuses everyone, because nobody can sign in yet.
 
-## 2. Put it behind Cloudflare Access
+## 2. Turn on sign-in
 
-The Workers are named like `bizloop-acme-ledger`. For each one:
+Cloudflare Access signs people in on the pages under `/app`. Everything else has to stay open, because
+Claude itself connects there. It's refused unless it has a token that someone made for it under `/app`.
 
-1. In the Cloudflare dashboard, open **Workers & Pages**, choose the Worker, and open its
-   **Access** tab.
-2. Choose **Protect this Worker behind Access**, then **All traffic**.
-3. Choose who can sign in. They also need a role, which is the next step.
-4. Go to **Zero Trust → Access controls → Applications**, edit the application this made, and
-   open its advanced settings. Turn on **Managed OAuth**, which lets MCP clients sign in.
-5. Under **Allowed redirect URIs**, add the clients you use:
-   - Claude on the web, desktop and mobile: `https://claude.ai/api/mcp/auth_callback` and
-     `https://claude.com/api/mcp/auth_callback`
-   - Claude Code: turn on **Allow localhost clients**
+1. In the Cloudflare dashboard, go to **Zero Trust → Access → Applications** and add a **self-hosted**
+   application.
+2. Give it the Worker's address, such as `bizloop-acme.example.workers.dev`, and the path `app`.
+   **Don't leave the path empty**, or Claude can't connect.
+3. Add a policy that allows the people who should be able to sign in. They need a role too.
+4. Open `https://bizloop-acme.example.workers.dev/app`. After you sign in, it shows the business's name
+   and your role.
 
-Access signs you in again when its grant runs out. One or two weeks is a good length for
-**Grant session duration**.
+## 3. Give it its keys
 
-## 3. Choose who can do what
+Each business has its own keys, saved as secrets of its own Worker. Deploying doesn't change them. See
+[ledger](ledger.md) and [Google Ads](google-ads.md).
 
-| Role         | Ledger          | Google Ads      |
-| ------------ | --------------- | --------------- |
-| `owner`      | Read and change | Read and change |
-| `accountant` | Read and change | Read            |
-| `marketing`  | Read            | Read and change |
-| `read-only`  | Read            | Read            |
+`npm run wrangler -- <business> ...` runs any Wrangler command for one business.
 
-**Every role can read everything**, including all of your books. Anyone without a role is refused,
-even if Access lets them in.
+## 4. Connect it to Claude
 
-Roles are separate for each business, so someone can be an accountant for one and have no access to
-another. They're in `businesses.json`, and `npm run deploy` saves them. To change only them:
+The address is the Worker's own, with `/mcp` at the end, such as
+`https://bizloop-acme.example.workers.dev/mcp`.
+
+- **Claude:** in **Settings → Connectors**, add a custom connector with that address. Give it the
+  business's name.
+- **Claude Code:** `claude mcp add --transport http acme <address>`
+
+You sign in, and then **choose what Claude can do** in each area: nothing, read, or read and change. It
+starts with read. You can't give it more than your role allows, and each person connects their own.
+
+Then ask "what needs attention in Acme's ledger?"
+
+To see what you've connected, or to disconnect something, open `/app`. To change what an app can do,
+connect it again. After 30 days an app has to be connected again.
+
+Only Claude and apps on your own computer can connect. To allow another, add its site to `APP_HOSTS` in
+that business's `settings`, after the ones that are there. Anyone can name their app "Claude", so this,
+and the site that the page shows, is what keeps access from going to someone else.
+
+## Changing roles
+
+Change them in `businesses.json`, and then:
 
 ```bash
 npm run roles              # every business
 npm run roles -- acme      # one business
 ```
 
-It replaces the old list right away. To remove someone, take them out of `businesses.json` and out of
-Access.
-
-## 4. Give it its keys
-
-Each business has its own keys, saved as secrets of its own Workers. Deploying doesn't change them. See [ledger](ledger.md) or [Google Ads](google-ads.md).
-
-`npm run wrangler -- <business> <tool> ...` runs any Wrangler command for one business's copy.
-
-## 5. Connect it
-
-The address is the Worker's own, with `/mcp` at the end, such as
-`https://bizloop-acme-ledger.example.workers.dev/mcp`.
-
-- **Claude:** in **Settings → Connectors**, add a custom connector with that address. Put the business in
-  its name, such as "Acme ledger".
-- **Claude Code:** `claude mcp add --transport http acme-ledger <address>`
-
-Then ask "what needs attention in Acme's ledger?"
-
-## Later deploys
-
-Run `npm run deploy` again. It updates every business, the code first and the database
-second, so a new tool
-can fail for a few seconds in between.
+It counts right away, also for apps that are already connected. To remove someone, take them out of
+`businesses.json` and out of Access.
 
 ## Deploy automatically
 
@@ -126,26 +125,31 @@ rest. It's safe to run again.
 
 ## Adding a business
 
-Add it to `businesses.json` (and `BUSINESSES_JSON`, if you deploy automatically), run `npm run deploy -- <business>`, and do steps 2, 4 and 5 for it.
+Add it to `businesses.json` (and `BUSINESSES_JSON`, if you deploy automatically), run
+`npm run deploy -- <business>`, and do steps 2, 3 and 4 for it.
 
-Cloudflare's free plan allows 5 scheduled jobs and 10 databases in an account. A business with both
-tools uses 1 and 2 of them, so it has room for 5 businesses. Taking a business out of the file doesn't
-delete its Workers or its data.
+Cloudflare's free plan allows 5 scheduled jobs in an account, and each business with a ledger uses one.
+Taking a business out of the file doesn't delete its Worker or its data.
 
-## If you deployed before there were businesses
+## If you deployed before it was one Worker
 
-Add `"existing": true` to the business that those Workers belong to. It keeps using `bizloop-ledger` and
-`bizloop-google-ads`, with the same address, keys and data. Only one business can have this. Keep the
-storage IDs that Wrangler wrote to `wrangler.jsonc`; other businesses never use them.
+The ledger and Google Ads used to be separate Workers. To keep a business's books, address and keys, add
+the ledger's Worker to it in `businesses.json`, such as `"worker": "bizloop-acme-ledger"` (or
+`"bizloop-ledger"`). Then:
+
+1. Deploy, and enter the Google Ads keys again, because they were on the other Worker.
+2. In Access, delete the application that covers the whole Worker, and do step 2 above.
+3. Connect it to Claude again, and delete the old Google Ads connector and Worker. Its drafts aren't moved.
 
 ## If something's wrong
 
-| What you see                                         | What it means                                                    |
-| ---------------------------------------------------- | ---------------------------------------------------------------- |
-| "This Worker must be protected by Cloudflare Access" | Step 2 isn't done, or Access doesn't cover this address          |
-| "has no role here" or "Nobody has a role yet"        | Step 3 isn't done for this tool, or the email is different       |
-| "can only read here", or a tool is missing           | The person's role can't change things in this tool               |
-| "no such table"                                      | The database wasn't set up. Run `npm run deploy` again           |
-| The client can't sign in                             | Managed OAuth is off, or the client's redirect URI isn't allowed |
+| What you see                                       | What it means                                                            |
+| -------------------------------------------------- | ------------------------------------------------------------------------ |
+| "This page must be protected by Cloudflare Access" | Step 2 isn't done, or its address or path is different                   |
+| "has no role here" or "Nobody has a role yet"      | They aren't in `roles`, their email is different, or run `npm run roles` |
+| Claude can't connect, and never shows the page     | Access covers the whole Worker instead of only the path `app`            |
+| "This app can't be connected"                      | Its site isn't in `APP_HOSTS`                                            |
+| A tool is missing                                  | The role doesn't allow it, or it wasn't chosen when connecting           |
+| "no such table"                                    | The database wasn't set up. Run `npm run deploy` again                   |
 
-`npm run wrangler -- acme ledger tail` shows a Worker's log as it runs.
+`npm run wrangler -- acme tail` shows a Worker's log as it runs.

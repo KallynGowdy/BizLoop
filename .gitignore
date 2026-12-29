@@ -163,4 +163,4 @@ vite.config.ts.timestamp-*
 # Your businesses, and the config that's made for each one
 /businesses.json
 /roles.json
-/workers/*/wrangler.*.jsonc
+/wrangler.*.jsonc

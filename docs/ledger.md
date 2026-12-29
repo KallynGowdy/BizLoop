@@ -15,7 +15,7 @@ It handles USD only.
 
 ## Settings
 
-Under `ledger` in `businesses.json`, set the date that business's books start (`START_DATE`) and its
+In the business's `settings` in `businesses.json`, set the date that business's books start (`START_DATE`) and its
 time zone (`TIMEZONE`). Set `START_DATE` before the first import. If Stripe or a bank held money
 before then, add an opening balance with `Equity:OpeningBalances` as the other side.
 
@@ -26,7 +26,7 @@ Balance, Balance transactions, Charges, Payment Intents, Invoices and Checkout S
 nothing else. Then, with your business's ID in place of `acme`:
 
 ```bash
-npm run wrangler -- acme ledger secret put STRIPE_RESTRICTED_KEY
+npm run wrangler -- acme secret put STRIPE_RESTRICTED_KEY
 ```
 
 Ask Claude to open an income account for each product you sell, and to set it as that Stripe
@@ -42,9 +42,9 @@ You need a [Plaid](https://dashboard.plaid.com) account. With your business's ID
 place of `acme`:
 
 ```bash
-npm run wrangler -- acme ledger secret put PLAID_CLIENT_ID
-npm run wrangler -- acme ledger secret put PLAID_SECRET
-openssl rand -base64 32 | npm run wrangler -- acme ledger secret put TOKEN_KEY
+npm run wrangler -- acme secret put PLAID_CLIENT_ID
+npm run wrangler -- acme secret put PLAID_SECRET
+openssl rand -base64 32 | npm run wrangler -- acme secret put TOKEN_KEY
 ```
 
 `PLAID_SECRET` is the **production** secret. `TOKEN_KEY` encrypts your banks' access tokens. If
@@ -63,7 +63,7 @@ your bank and card use.
 
 ### Bank exports
 
-Some banks don't send everything to Plaid, such as debit card purchases. For those, open `/import` on the Worker's address and upload the bank's CSV export. It
+Some banks don't send everything to Plaid, such as debit card purchases. For those, open `/app/import` on the Worker's address and upload the bank's CSV export. It
 needs the columns `Date`, `Description`, and `Debit/Credit` or `Amount`, where money coming in is
 positive. Transactions that are already in the ledger aren't added again, so include some days
 that you've already exported.

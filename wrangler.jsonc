@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // `npm run deploy` makes a copy of this for each business in businesses.json, with its own name,
+  // settings and storage. This one is for `npm run dev`.
+  "name": "bizloop",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  // Apps are described by a page on their own site. This keeps that request on the public internet.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Imports new transactions once a day.
+  "triggers": { "crons": ["23 11 * * *"] },
+  "vars": {
+    "BUSINESS": "Test business",
+    "AREAS": "ledger, google-ads",
+    // The sites that apps can connect from. "localhost" is an app on the person's own computer,
+    // such as Claude Code.
+    "APP_HOSTS": "claude.ai, claude.com, localhost",
+    // Transactions before this date are ignored.
+    "START_DATE": "2026-01-01",
+    "TIMEZONE": "America/New_York",
+    "PLAID_ENV": "production",
+    // The most a campaign's daily budget can be set to, in the ad account's currency.
+    "MAX_DAILY_BUDGET": "100",
+    // The only ad accounts it can use, like "123-456-7890, 234-567-8901". Empty means every one
+    // that the sign-in can reach.
+    "CUSTOMER_IDS": ""
+  },
+  // The first deploy creates these.
+  "d1_databases": [{ "binding": "DB", "migrations_dir": "migrations" }],
+  "kv_namespaces": [{ "binding": "KV" }, { "binding": "OAUTH_KV" }],
+  "r2_buckets": [{ "binding": "FILES" }],
+  // Only for `npm run dev`: who you're signed in as.
+  "access": { "dev": { "aud": "local", "identity": { "email": "dev@localhost" } } }
+}

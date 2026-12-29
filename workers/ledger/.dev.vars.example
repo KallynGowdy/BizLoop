@@ -1,9 +1,0 @@
-# Copy this to .dev.vars for `npm run dev`. Use test keys only. Leave out a source to skip it.
-# Try another role: accountant, marketing or read-only.
-ROLES='{"dev@localhost": "owner"}'
-PLAID_ENV=sandbox
-STRIPE_RESTRICTED_KEY=
-PLAID_CLIENT_ID=
-PLAID_SECRET=
-# openssl rand -base64 32
-TOKEN_KEY=

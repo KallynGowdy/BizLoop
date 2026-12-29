@@ -1,0 +1,148 @@
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { findPerson } from '../src/roles.ts';
+import { ask, callTool, context, listTools, send } from './helpers.ts';
+
+// If a test here fails because of a new tool, make sure that it really changes nothing.
+const LEDGER = [
+  'ledger_status',
+  'list_accounts',
+  'list_transactions',
+  'summarize',
+  'list_changes',
+  'monthly_report',
+  'tax_report',
+  'list_rules',
+];
+const ADS = [
+  'list_ad_accounts',
+  'campaign_performance',
+  'list_ads',
+  'query_ads',
+  'find_ad_fields',
+  'list_ad_drafts',
+];
+const CHANGE_ADS = ['draft_ad_changes', 'publish_ad_draft', 'discard_ad_draft'];
+const as = (name: string, scopes?: string[]) => ({
+  email: `${name}@example.com`,
+  ...(scopes && { scopes }),
+});
+
+describe('roles', () => {
+  it('let everyone read everything, and change only their own area', async () => {
+    const all = await listTools(as('owner'));
+    const changing = all.filter((name) => ![...LEDGER, ...ADS, ...CHANGE_ADS].includes(name));
+    expect(all).toEqual([...LEDGER, ...ADS, ...CHANGE_ADS, ...changing].sort());
+    expect(changing).toContain('add_transaction');
+    expect(changing).toContain('connect_bank');
+    expect(await listTools(as('accountant'))).toEqual([...LEDGER, ...ADS, ...changing].sort());
+    expect(await listTools(as('marketing'))).toEqual([...LEDGER, ...ADS, ...CHANGE_ADS].sort());
+    expect(await listTools(as('reader'))).toEqual([...LEDGER, ...ADS].sort());
+  });
+
+  it('refuse a tool that was left out, if an app calls it anyway', async () => {
+    for (const [name, tool] of [
+      ['reader', 'delete_transaction'],
+      ['marketing', 'delete_transaction'],
+      ['accountant', 'publish_ad_draft'],
+    ] as const) {
+      const args = tool === 'publish_ad_draft' ? { draft_id: 1 } : { id: 'x' };
+      await expect(callTool(tool, args, as(name))).rejects.toThrow('disabled');
+    }
+  });
+
+  it('are none if they are missing or have a mistake', () => {
+    const { AREAS } = env;
+    expect(findPerson({ ROLES: env.ROLES ?? '', AREAS }, 'Owner@Example.com')).toMatchObject({
+      email: 'owner@example.com',
+      role: 'owner',
+    });
+    expect(findPerson({ ROLES: env.ROLES ?? '', AREAS }, undefined)).toContain('no role here');
+    for (const ROLES of [
+      '',
+      'oops',
+      '[]',
+      '{"owner@example.com": "admin"}',
+      '{"owner@example.com": "toString"}',
+      '{"owner@example.com": "owner", "reader@example.com": "reader"}',
+      '{"owner@example.com": "owner", "Owner@example.com": "read-only"}',
+    ]) {
+      expect(findPerson({ ROLES, AREAS }, 'owner@example.com')).toContain('ROLES');
+    }
+  });
+});
+
+describe('an app', () => {
+  it('gets only what the person chose, and never more than their role', async () => {
+    expect(await listTools(as('owner', ['ledger:read']))).toEqual([...LEDGER].sort());
+    expect(await listTools(as('owner', ['google-ads:read', 'google-ads:write']))).toEqual(
+      [...ADS, ...CHANGE_ADS].sort(),
+    );
+    expect(await listTools(as('reader', ['ledger:read', 'ledger:write']))).toEqual(
+      [...LEDGER].sort(),
+    );
+    // Changing includes reading, so this alone isn't something the page can give.
+    expect(await listTools(as('owner', ['ledger:write']))).toEqual([]);
+  });
+
+  it('is told which business it is for, and why something is off', async () => {
+    const about = async (name: string, scopes: string[], settings = {}) => {
+      const params = {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'test', version: '1' },
+      };
+      return (await ask('initialize', params, as(name, scopes), settings)).instructions as string;
+    };
+    const chosen = await about('owner', ['ledger:read']);
+    expect(chosen).toContain('only for the business named "Test business"');
+    expect(chosen).toContain("You can only read this, because that's what the person chose");
+    expect(chosen).toContain("You can't use this, because that's what the person chose");
+    const role = await about('reader', ['ledger:read', 'google-ads:read']);
+    expect(role).toContain("because of the person's role (read-only)");
+    expect(await about('owner', ['ledger:read'], { AREAS: 'ledger' })).not.toContain('Google Ads');
+  });
+
+  it('has no tools for an area that the business does not use', async () => {
+    expect(await listTools(as('reader'), { AREAS: 'google-ads' })).toEqual([...ADS].sort());
+    const page = await send('/app/ledger.beancount', {}, context(), { AREAS: 'google-ads' });
+    expect(page.status).toBe(403);
+  });
+});
+
+describe('pages', () => {
+  it('refuse everyone when Access is not in front', async () => {
+    for (const path of [
+      '/app',
+      '/app/',
+      '/app/authorize',
+      '/app/import',
+      '/app/ledger.beancount',
+    ]) {
+      expect((await send(path, {}, context(null))).status).toBe(403);
+    }
+  });
+
+  it('refuse requests from other sites, which could carry an Access cookie', async () => {
+    for (const path of ['/app', '/app/authorize', '/app/import']) {
+      const headers = { Origin: 'https://evil.example' };
+      expect((await send(path, { method: 'POST', headers })).status).toBe(403);
+    }
+  });
+
+  it('refuse someone without a role, even if Access let them in', async () => {
+    const response = await send('/app', {}, context('stranger@example.com'));
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain('stranger@example.com has no role');
+  });
+
+  it('follow the role', async () => {
+    for (const email of ['marketing@example.com', 'reader@example.com']) {
+      for (const method of ['GET', 'POST']) {
+        expect((await send('/app/import', { method }, context(email))).status).toBe(403);
+      }
+      expect((await send('/app/ledger.beancount', {}, context(email))).status).toBe(200);
+    }
+    expect((await send('/app/import', {}, context('accountant@example.com'))).status).toBe(200);
+  });
+});

@@ -6,25 +6,28 @@
   "engines": {
     "node": ">=22.18"
   },
-  "workspaces": [
-    "packages/*",
-    "workers/*"
-  ],
   "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
     "check": "npm run lint && npm run typecheck && npm test",
     "lint": "biome check .",
     "format": "biome check --write .",
+    "typecheck": "tsc && tsc -p scripts",
+    "test": "node --test \"scripts/*.test.ts\" && vitest run",
     "deploy": "node scripts/run.ts deploy",
     "roles": "node scripts/run.ts roles",
     "wrangler": "node scripts/run.ts wrangler",
-    "sign-in": "node workers/google-ads/scripts/sign-in.ts",
-    "typecheck": "tsc -p scripts && npm run typecheck --workspaces --if-present",
-    "test": "node --test \"scripts/*.test.ts\" && npm test --workspaces --if-present"
+    "sign-in": "node scripts/sign-in.ts"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
     "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^5.20261225.1",
+    "@types/node": "^24.0.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.177.0"

@@ -29,5 +29,5 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      # Builds each Worker without deploying it.
-      - run: npm exec --workspaces -c 'test ! -f wrangler.jsonc || wrangler deploy --dry-run'
+      # Builds the Worker without deploying it.
+      - run: npx wrangler deploy --dry-run
