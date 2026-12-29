@@ -142,6 +142,40 @@ export function addReportTools(server: Tools, env: Env): void {
   );
 
   server.registerTool(
+    'list_ad_extras',
+    {
+      description:
+        "The sitelinks and callouts shown under ads, for the whole ad account, its campaigns and its ad groups, with whether each can show, and results between two dates. The results are of the ads they were shown with, not clicks on the link itself: for those, split by segments.asset_interaction_target in query_ads. An ad group's own can only be changed in Google Ads.",
+      inputSchema: z.object({ ...about, limit }),
+      annotations: READ_ONLY,
+    },
+    async ({ customer_id, limit: most, campaign_id, ...dates }) => {
+      const google = new GoogleAds(env);
+      const list = (link: string, names: string, period: Period) =>
+        google.search(
+          customer_id,
+          `SELECT ${names} asset.id, asset.final_urls, asset.sitelink_asset.link_text,
+             asset.sitelink_asset.description1, asset.sitelink_asset.description2,
+             asset.callout_asset.callout_text, ${link}.field_type, ${link}.status,
+             ${link}.primary_status, ${link}.primary_status_reasons, ${link}.source, ${RESULTS}
+           FROM ${link} WHERE ${during(period)} AND ${link}.status != 'REMOVED'
+           AND ${link}.field_type IN ('SITELINK', 'CALLOUT')
+           ORDER BY metrics.impressions DESC`,
+          most,
+        );
+      const [account, campaigns, adGroups] = await Promise.all([
+        list('customer_asset', '', dates),
+        list('campaign_asset', 'campaign.id, campaign.name,', { ...dates, campaign_id }),
+        list('ad_group_asset', 'campaign.id, campaign.name, ad_group.id, ad_group.name,', {
+          ...dates,
+          campaign_id,
+        }),
+      ]);
+      return json({ account, campaigns, ad_groups: adGroups });
+    },
+  );
+
+  server.registerTool(
     'list_ad_recommendations',
     {
       description:

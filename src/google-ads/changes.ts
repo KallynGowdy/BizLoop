@@ -95,6 +95,21 @@ function currentQuery(item: Change): string {
         campaign_criterion.keyword.text, campaign_criterion.keyword.match_type, campaign.name
         FROM campaign_criterion WHERE campaign.id = ${item.campaign_id}
         AND campaign_criterion.criterion_id = ${item.criterion_id}`;
+    case 'add_sitelinks':
+    case 'add_callouts':
+      return item.campaign_id
+        ? `SELECT campaign.id, campaign.name, campaign.status
+            FROM campaign WHERE campaign.id = ${item.campaign_id}`
+        : 'SELECT customer.id, customer.descriptive_name FROM customer';
+    case 'remove_ad_extra': {
+      const link = item.campaign_id ? 'campaign_asset' : 'customer_asset';
+      return `SELECT ${link}.status, asset.id, asset.final_urls, asset.sitelink_asset.link_text,
+        asset.sitelink_asset.description1, asset.sitelink_asset.description2,
+        asset.callout_asset.callout_text${item.campaign_id ? ', campaign.name' : ''}
+        FROM ${link} WHERE asset.id = ${item.asset_id} AND ${link}.field_type = '${item.kind}'
+        AND ${link}.status != 'REMOVED'
+        ${item.campaign_id ? `AND campaign.id = ${item.campaign_id}` : ''}`;
+    }
     case 'set_bidding':
     case 'create_ad_group':
       return `SELECT campaign.id, campaign.name, campaign.status, campaign.bidding_strategy,
@@ -242,6 +257,23 @@ export function toOperations(
         },
       ];
     }
+    case 'add_sitelinks':
+    case 'add_callouts':
+      return createExtras(customer, campaignName(customer, item), item, (n) => newId(index, n));
+    case 'remove_ad_extra':
+      return [
+        item.campaign_id
+          ? {
+              campaignAssetOperation: {
+                remove: `${customer}/campaignAssets/${item.campaign_id}~${item.asset_id}~${item.kind}`,
+              },
+            }
+          : {
+              customerAssetOperation: {
+                remove: `${customer}/customerAssets/${item.asset_id}~${item.kind}`,
+              },
+            },
+      ];
     case 'set_bidding': {
       if ((before.campaign as { biddingStrategy?: string }).biddingStrategy) {
         throw new Error(
@@ -305,6 +337,7 @@ export function toOperations(
         },
         ...item.location_ids.map((id) => createLocation(campaign, id, false)),
         ...(item.negative_keywords ?? []).map((keyword) => excludeFromCampaign(campaign, keyword)),
+        ...createExtras(customer, campaign, item, (n) => newId(index, n + 12)),
         // These are on, because the campaign itself is paused.
         ...item.ad_groups.flatMap((adGroup, place) =>
           createAdGroup(customer, campaign, newId(index, place + 2), adGroup, 'ENABLED'),
@@ -317,10 +350,13 @@ export function toOperations(
 type Keyword = Extract<Change, { type: 'add_keywords' }>['keywords'][number];
 type NewAd = Omit<Extract<Change, { type: 'create_search_ad' }>, 'type' | 'ad_group_id'>;
 type NewAdGroup = Omit<Extract<Change, { type: 'create_ad_group' }>, 'type' | 'campaign_id'>;
+type NewCampaign = Extract<Change, { type: 'create_search_campaign' }>;
+type Extras = { [Key in 'sitelinks' | 'callouts']?: NewCampaign[Key] | undefined };
 
 /**
  * Google takes a negative ID for something new, so that the rest of the request can use it. It
- * can't be used twice in a request. A campaign needs 12: its budget, itself, and 10 ad groups.
+ * can't be used twice in a request. A campaign needs up to 52: its
+ * budget, itself, 10 ad groups, 20 sitelinks and 20 callouts.
  */
 function newId(index: number, place: number): string {
   return String(-(index * 100 + place + 1));
@@ -373,6 +409,44 @@ function bid(bidding: Bidding): { mask: string; fields: Record<string, unknown> 
         fields: { manualCpc: { enhancedCpcEnabled: false } },
       };
   }
+}
+
+function campaignName(customer: string, { campaign_id }: { campaign_id?: string | undefined }) {
+  return campaign_id && `${customer}/campaigns/${campaign_id}`;
+}
+
+/** Sitelinks and callouts, for a campaign or, without one, the whole account. */
+function createExtras(
+  customer: string,
+  campaign: string | undefined,
+  { sitelinks = [], callouts = [] }: Extras,
+  id: (place: number) => string,
+): Operation[] {
+  const assets = [
+    ...sitelinks.map(({ text, url, descriptions }) => ({
+      fieldType: 'SITELINK',
+      content: {
+        finalUrls: [url],
+        sitelinkAsset: {
+          linkText: text,
+          ...(descriptions && { description1: descriptions[0], description2: descriptions[1] }),
+        },
+      },
+    })),
+    ...callouts.map((calloutText) => ({
+      fieldType: 'CALLOUT',
+      content: { calloutAsset: { calloutText } },
+    })),
+  ];
+  return assets.flatMap(({ fieldType, content }, place) => {
+    const asset = `${customer}/assets/${id(place)}`;
+    return [
+      { assetOperation: { create: { resourceName: asset, ...content } } },
+      campaign
+        ? { campaignAssetOperation: { create: { campaign, asset, fieldType } } }
+        : { customerAssetOperation: { create: { asset, fieldType } } },
+    ];
+  });
 }
 
 function createAdGroup(

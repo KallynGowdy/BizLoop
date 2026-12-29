@@ -70,6 +70,29 @@ const newAdGroup = {
   }),
 };
 
+// Google checks these lengths too, because wide characters count double.
+const sitelinks = z
+  .array(
+    z.object({
+      text: z.string().min(1).describe('Up to 25 characters'),
+      url: z.url({ protocol: /^https?$/ }).describe("A different page than the ad's own"),
+      descriptions: z
+        .array(z.string().min(1).describe('Up to 35 characters'))
+        .length(2)
+        .optional()
+        .describe('Two lines shown under the link'),
+    }),
+  )
+  .min(1)
+  .max(20);
+const callouts = z
+  .array(z.string().min(1).describe('Up to 25 characters, like Free delivery'))
+  .min(1)
+  .max(20);
+const wholeAccount = id
+  .optional()
+  .describe('Left out, it is for the whole ad account, so for every campaign in it');
+
 export const change = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('create_search_ad').describe('A responsive search ad. It starts paused.'),
@@ -151,6 +174,36 @@ export const change = z.discriminatedUnion('type', [
   z.object({ type: z.literal('set_bidding'), campaign_id: id, bidding }),
   z.object({
     type: z
+      .literal('add_sitelinks')
+      .describe(
+        'Extra links under the ads. They can show as soon as this is published, if the ads are running.',
+      ),
+    campaign_id: wholeAccount,
+    sitelinks,
+  }),
+  z.object({
+    type: z
+      .literal('add_callouts')
+      .describe(
+        'Short phrases under the ads, which are not links. They can show as soon as this is published, if the ads are running.',
+      ),
+    campaign_id: wholeAccount,
+    callouts,
+  }),
+  z.object({
+    type: z
+      .literal('remove_ad_extra')
+      .describe(
+        'Stops showing a sitelink or callout. To edit one, remove it and add the new one in the same draft.',
+      ),
+    campaign_id: id
+      .optional()
+      .describe('Left out, it removes one that was added to the whole ad account'),
+    asset_id: id.describe('From list_ad_extras'),
+    kind: z.enum(['SITELINK', 'CALLOUT']),
+  }),
+  z.object({
+    type: z
       .literal('create_ad_group')
       .describe('With its keywords and first ad. The ad group starts paused.'),
     campaign_id: id,
@@ -167,6 +220,8 @@ export const change = z.discriminatedUnion('type', [
     bidding,
     location_ids: locationIds,
     negative_keywords: keywords.optional(),
+    sitelinks: sitelinks.optional(),
+    callouts: callouts.optional(),
     ad_groups: z.array(z.object(newAdGroup)).min(1).max(10),
     eu_political_ads: z
       .boolean()

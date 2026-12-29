@@ -27,6 +27,7 @@ const ADS = [
   'list_keywords',
   'list_search_terms',
   'list_campaign_targeting',
+  'list_ad_extras',
   'list_ad_recommendations',
   'list_ad_account_changes',
   'find_ad_locations',

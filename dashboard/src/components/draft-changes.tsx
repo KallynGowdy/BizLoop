@@ -26,6 +26,11 @@ interface Before {
     cpcBidMicros?: string;
     keyword?: GoogleKeyword;
   };
+  asset?: {
+    finalUrls?: string[];
+    sitelinkAsset?: { linkText?: string; description1?: string; description2?: string };
+    calloutAsset?: { calloutText?: string };
+  };
   locations?: { id: string; name: string }[];
   campaignBudget?: {
     amountMicros?: string;
@@ -85,6 +90,8 @@ export function DraftChanges({ draft }: { draft: Draft }) {
     </div>
   );
 }
+
+const EVERY_CAMPAIGN = 'every campaign in the ad account';
 
 /** Always gives an element, so TypeScript refuses to leave a new kind of change out of this. */
 function describe(change: Change, before: Before): ReactElement {
@@ -205,6 +212,46 @@ function describe(change: Change, before: Before): ReactElement {
         </>
       );
     }
+    case 'add_sitelinks':
+      return (
+        <>
+          <p>Add links under the ads in {change.campaign_id ? campaign : EVERY_CAMPAIGN}</p>
+          <Bullets lines={change.sitelinks.map(sitelink)} />
+          <p>They can show right away, if the ads are running.</p>
+        </>
+      );
+    case 'add_callouts':
+      return (
+        <>
+          <p>Add phrases under the ads in {change.campaign_id ? campaign : EVERY_CAMPAIGN}</p>
+          <Bullets lines={change.callouts} />
+          <p>They can show right away, if the ads are running.</p>
+        </>
+      );
+    case 'remove_ad_extra': {
+      const { finalUrls = [], sitelinkAsset: link, calloutAsset } = before.asset ?? {};
+      return (
+        <>
+          <p>
+            Remove this {change.kind === 'SITELINK' ? 'link' : 'phrase'} from under the ads in{' '}
+            {change.campaign_id ? campaign : EVERY_CAMPAIGN}
+          </p>
+          <Bullets
+            lines={[
+              change.kind === 'SITELINK'
+                ? sitelink({
+                    text: link?.linkText ?? 'unknown',
+                    url: finalUrls.join(', '),
+                    descriptions: [link?.description1, link?.description2].filter(
+                      (line) => line !== undefined,
+                    ),
+                  })
+                : (calloutAsset?.calloutText ?? 'unknown'),
+            ]}
+          />
+        </>
+      );
+    }
     case 'set_bidding':
       return (
         <>
@@ -243,6 +290,10 @@ function describe(change: Change, before: Before): ReactElement {
           {change.negative_keywords && (
             <Lines name="Not shown for" to={change.negative_keywords.map(keyword)} />
           )}
+          {change.sitelinks && (
+            <Lines name="Links under the ads" to={change.sitelinks.map(sitelink)} />
+          )}
+          {change.callouts && <Lines name="Phrases under the ads" to={change.callouts} />}
           {change.ad_groups.map((adGroup, index) => (
             <NewAdGroup key={`${adGroup.name} ${index}`} adGroup={adGroup} currency={currency} />
           ))}
@@ -334,6 +385,12 @@ function Bullets({ lines }: { lines: string[] }) {
 
 function keyword({ text, match }: { text: string; match: string }): string {
   return `${text} (${match.toLowerCase()} match)`;
+}
+
+type Sitelink = Extract<Change, { type: 'add_sitelinks' }>['sitelinks'][number];
+
+function sitelink({ text, url, descriptions = [] }: Sitelink): string {
+  return [`${text} → ${url}`, ...descriptions].join(' · ');
 }
 
 function saved({ text = 'unknown', matchType = 'unknown' }: GoogleKeyword = {}): string {

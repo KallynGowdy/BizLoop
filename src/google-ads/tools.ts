@@ -28,7 +28,8 @@ Changing anything takes two steps. draft_ad_changes has Google check the change 
 nothing happens in the account. Show the person what would change, from the draft's "before" and \
 "changes", and use publish_ad_draft only once they've agreed to that draft. Publishing can spend \
 their money. New campaigns, ad groups and ads start paused, and need a second draft to turn them on. \
-Things that depend on each other, such as a new campaign's parts, belong in one draft.
+Sitelinks and callouts don't: they can show right away, and ones without a campaign are for the \
+whole ad account, so say so. Things that depend on each other, such as a new campaign's parts, belong in one draft.
 
 If a budget is shared (explicitlyShared is true, or referenceCount is over 1), changing it changes \
 every campaign that uses it, so say so.

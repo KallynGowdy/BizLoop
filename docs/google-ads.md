@@ -26,6 +26,7 @@ You can publish a draft from Claude or from the [dashboard](dashboard.md).
 | How keywords, ads and ad groups do | "Which keywords have a low quality score?"                         |
 | How results change                 | "Compare this month with last, by week", or by day, hour or device |
 | Why results changed                | "Who changed what in the last two weeks?" Google keeps 30 days     |
+| What shows under the ads           | "Which links and callouts do our ads have, and can they show?"     |
 | What Google suggests               | "What does Google recommend, and does it fit our goals?"           |
 | What else people search for        | "Find keyword ideas for our workshops page, in Springfield"        |
 
@@ -38,8 +39,11 @@ Claude can draft these changes:
 - **Keywords:** add, pause or remove them, and exclude searches from an ad group or a whole campaign.
 - **Money:** daily budgets, how a campaign bids, and the most to pay for a click if you set bids by hand.
 - **Locations:** add, exclude or remove them.
+- **Links and callouts under the ads:** add or remove them, for one campaign or the whole ad account.
+  Callouts are short phrases such as "Free delivery". Google decides when to show them.
 
-New campaigns, ad groups and ads start paused. **Turning on a new campaign starts everything in it.** Other
+New campaigns, ad groups and ads start paused. **Turning on a new campaign starts everything in it.**
+Links and callouts don't start paused: once published, they can show under any ads that are running. Other
 kinds of campaigns, such as Performance Max, can be read, turned on or off, and given another budget, but
 not created here.
 

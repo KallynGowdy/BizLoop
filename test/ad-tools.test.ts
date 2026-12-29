@@ -21,6 +21,8 @@ beforeEach(() => {
         campaign: { biddingStrategyType: 'MANUAL_CPC' },
       },
     ],
+    campaign_asset: [{ asset: { id: '4', calloutAsset: { calloutText: 'Old' } } }],
+    customer_asset: [{ asset: { id: '3', sitelinkAsset: { linkText: 'Sale' } } }],
     campaign_criterion: [{ campaignCriterion: { criterionId: '5', type: 'LOCATION' } }],
     geo_target_constant: [
       { geoTargetConstant: { id: '200', canonicalName: 'Springfield,Example' } },
@@ -110,6 +112,17 @@ describe('looking closer', () => {
     await expect(use('list_ad_account_changes', { days: 30 })).rejects.toThrow();
   });
 
+  it('lists links and callouts for the account, its campaigns and its ad groups', async () => {
+    const { account, campaigns, ad_groups } = await use('list_ad_extras', {
+      ...period,
+      campaign_id: '7',
+    });
+    expect([account[0].asset.id, campaigns[0].asset.id, ad_groups]).toEqual(['3', '4', []]);
+    const queries = sent.map(({ body }) => String(body.query));
+    // The account's own show in every campaign, so they're never left out.
+    expect(queries.map((query) => query.includes('campaign.id = 7'))).toEqual([false, true, true]);
+  });
+
   it('refuses a name that could change the query', async () => {
     for (const name of ["x' OR", '%', 'a_b', '']) {
       await expect(use('find_ad_locations', { name })).rejects.toThrow();
@@ -168,7 +181,12 @@ describe('a new campaign', () => {
 
   it('never shares an ID with another one in the same draft', async () => {
     const adGroups = Array.from({ length: 10 }, (_, n) => ({ ...adGroup, name: `Group ${n}` }));
-    const big = { ...campaign, ad_groups: adGroups };
+    const sitelinks = Array.from({ length: 20 }, (_, n) => ({
+      text: `Link ${n}`,
+      url: `https://example.com/${n}`,
+    }));
+    const callouts = Array.from({ length: 20 }, (_, n) => `Callout ${n}`);
+    const big = { ...campaign, ad_groups: adGroups, sitelinks, callouts };
     const made = await operations(
       big,
       { ...big, name: 'Summer' },
@@ -183,7 +201,7 @@ describe('a new campaign', () => {
       .map((value) => (value.create as Sent).resourceName)
       .filter(Boolean)
       .map((name) => String(name).split('/').at(-1));
-    expect(ids).toHaveLength(12 + 12 + 1);
+    expect(ids).toHaveLength(52 + 52 + 1);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -203,6 +221,75 @@ describe('a new campaign', () => {
     await expect(operations({ ...campaign, location_ids: ['404'] })).rejects.toThrow(
       'no location 404',
     );
+  });
+});
+
+describe('links and callouts', () => {
+  const sitelink = {
+    text: 'Workshops',
+    url: 'https://example.com/workshops',
+    descriptions: ['Learn to repair', 'Every Saturday'],
+  };
+
+  it('are added to a campaign, or to the whole account', async () => {
+    const asset = `${customer}/assets/-1`;
+    const link = {
+      assetOperation: {
+        create: {
+          resourceName: asset,
+          finalUrls: ['https://example.com/workshops'],
+          sitelinkAsset: {
+            linkText: 'Workshops',
+            description1: 'Learn to repair',
+            description2: 'Every Saturday',
+          },
+        },
+      },
+    };
+    expect(
+      await operations({ type: 'add_sitelinks', campaign_id: '7', sitelinks: [sitelink] }),
+    ).toEqual([
+      link,
+      {
+        campaignAssetOperation: {
+          create: { campaign: `${customer}/campaigns/7`, asset, fieldType: 'SITELINK' },
+        },
+      },
+    ]);
+    expect(await operations({ type: 'add_sitelinks', sitelinks: [sitelink] })).toEqual([
+      link,
+      { customerAssetOperation: { create: { asset, fieldType: 'SITELINK' } } },
+    ]);
+    expect(await operations({ type: 'add_callouts', callouts: ['Free returns'] })).toEqual([
+      {
+        assetOperation: {
+          create: { resourceName: asset, calloutAsset: { calloutText: 'Free returns' } },
+        },
+      },
+      { customerAssetOperation: { create: { asset, fieldType: 'CALLOUT' } } },
+    ]);
+  });
+
+  it('are removed only from where they were added', async () => {
+    const remove = { type: 'remove_ad_extra', kind: 'CALLOUT' };
+    expect(
+      await operations(
+        { ...remove, campaign_id: '7', asset_id: '4' },
+        { ...remove, asset_id: '3', kind: 'SITELINK' },
+      ),
+    ).toEqual([
+      { campaignAssetOperation: { remove: `${customer}/campaignAssets/7~4~CALLOUT` } },
+      { customerAssetOperation: { remove: `${customer}/customerAssets/3~SITELINK` } },
+    ]);
+    rows.campaign_asset = [];
+    await expect(operations({ ...remove, campaign_id: '7', asset_id: '4' })).rejects.toThrow(
+      "There's nothing with the ID",
+    );
+  });
+
+  it('need both lines of a description, or neither', async () => {
+    const sitelinks = [{ ...sitelink, descriptions: ['Only one'] }];
+    await expect(operations({ type: 'add_sitelinks', sitelinks })).rejects.toThrow();
   });
 });
 
