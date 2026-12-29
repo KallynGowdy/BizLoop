@@ -162,6 +162,61 @@ describe('reading', () => {
   });
 });
 
+describe('signing in to Google', () => {
+  const query = { customer_id: CUSTOMER, query: 'SELECT campaign.id FROM campaign' };
+  const token = (answer: () => unknown) =>
+    mockFetch((url) => {
+      if (url.host === 'oauth2.googleapis.com') return answer();
+      return Response.json({ error: { message: 'Expired' } }, { status: 401 });
+    });
+
+  it('asks for a new token after Google refuses the old one', async () => {
+    let tokens = 0;
+    token(() => ({ access_token: `access-${++tokens}`, expires_in: 3599 }));
+    await expect(callTool('query_ads', query)).rejects.toThrow('Expired');
+    await expect(callTool('query_ads', query)).rejects.toThrow('Expired');
+    expect(tokens).toBe(2);
+  });
+
+  it('says what to do once the sign-in has expired', async () => {
+    token(() => Response.json({ error: 'invalid_grant' }, { status: 400 }));
+    await expect(callTool('query_ads', query)).rejects.toThrow('Run the sign-in again');
+    token(() => Response.json({ error: 'invalid_client' }, { status: 401 }));
+    await expect(callTool('query_ads', query)).rejects.toThrow('(invalid_client)');
+  });
+});
+
+describe('reading ads and campaigns', () => {
+  const sent = () => String(google.requests.at(-1)?.body.query).replace(/\s+/g, ' ');
+
+  it('asks for the dates and campaign given', async () => {
+    await callTool('campaign_performance', {
+      customer_id: CUSTOMER,
+      from: '2026-01-01',
+      to: '2026-01-31',
+    });
+    expect(sent()).toContain("BETWEEN '2026-01-01' AND '2026-01-31'");
+    await callTool('list_ads', { customer_id: CUSTOMER, campaign_id: '7' });
+    expect(sent()).toMatch(/status != 'REMOVED' AND campaign\.id = 7$/);
+    await callTool('list_ads', { customer_id: CUSTOMER });
+    expect(sent()).not.toContain('campaign.id =');
+  });
+
+  it('refuses anything that could change the query', async () => {
+    const evil = "7' OR 1";
+    const dates = { from: '2026-01-01', to: '2026-01-31' };
+    for (const [name, args] of [
+      ['campaign_performance', { ...dates, to: evil }],
+      ['list_ads', { campaign_id: evil }],
+      ['find_ad_fields', { prefix: "x' OR" }],
+      ['list_ads', { customer_id: evil }],
+    ] as const) {
+      await expect(callTool(name, { customer_id: CUSTOMER, ...args })).rejects.toThrow();
+    }
+    expect(google.requests).toEqual([]);
+  });
+});
+
 describe('drafts', () => {
   it('only checks a draft with Google, and changes the account when published', async () => {
     const { id, before } = await draft(enable);

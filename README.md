@@ -47,7 +47,7 @@ npm run check
 ```
 
 `npm run check` runs the linter, the type checker and the tests, and builds the
-dashboard. The tests use made-up data and need no keys or network. `npm run format` fixes formatting. To run it on your own computer:
+dashboard. The tests, for the Worker in `test/` and the dashboard in `dashboard/test/`, use made-up data and need no keys or network. `npm run format` fixes formatting. To run it on your own computer:
 
 ```bash
 cp .dev.vars.example .dev.vars

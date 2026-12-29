@@ -182,6 +182,64 @@ describe('editing', () => {
       callTool('add_rule', { match: '(oops', account: 'Expenses:Hosting' }),
     ).rejects.toThrow('valid regular expression');
   });
+
+  it('deletes a rule, and records what it was', async () => {
+    const [first, ...rest] = JSON.parse(await callTool('list_rules'));
+    expect(JSON.parse(await callTool('delete_rule', { id: first.id }))).toEqual(rest);
+    expect(await changes()).toMatchObject([
+      { action: 'delete_rule', details: JSON.stringify(first) },
+    ]);
+    await expect(callTool('delete_rule', { id: first.id })).rejects.toThrow('no rule');
+    expect(await changes()).toHaveLength(1);
+  });
+
+  it('refuses a rule for an account that does not exist', async () => {
+    await expect(
+      callTool('add_rule', { match: 'acme', account: 'Expenses:Nothing' }),
+    ).rejects.toThrow('Not an account: Expenses:Nothing');
+    expect(JSON.parse(await callTool('list_rules'))).toHaveLength(2);
+  });
+});
+
+describe('rules', () => {
+  const rule = (match: string, direction: 'in' | 'out' | null, account: string, id = 1) => ({
+    id,
+    match,
+    direction,
+    account,
+  });
+  const file = (rules: ReturnType<typeof rule>[], cents: number, narration = 'ACME 123') =>
+    bankTransaction(rules, {
+      import_id: 'plaid:1',
+      date: '2026-12-10',
+      cents,
+      payee: '',
+      narration,
+      account: CHECKING,
+    });
+
+  it('match any case, in only the direction they are for', () => {
+    const rules = [
+      rule('acme', 'in', 'Income:Sales'),
+      rule('acme', 'out', 'Expenses:Software'),
+      rule('^acme', null, 'Expenses:Hosting'),
+    ];
+    expect(file(rules, 500).postings[1]).toEqual({ account: 'Income:Sales', cents: -500 });
+    expect(file(rules, -500).postings[1]).toEqual({ account: 'Expenses:Software', cents: 500 });
+    expect(file(rules.slice(2), 500).postings[1]?.account).toBe('Expenses:Hosting');
+  });
+
+  it('leave the rest uncategorized, and marked for review', () => {
+    const rules = [rule('acme', 'out', 'Expenses:Software')];
+    for (const [cents, account] of [
+      [500, 'Income:Uncategorized'],
+      [-500, 'Expenses:Uncategorized'],
+    ] as const) {
+      const entry = file(rules, cents, cents > 0 ? 'ACME' : 'Other');
+      expect(entry).toMatchObject({ needs_review: true, postings: [{}, { account }] });
+    }
+    expect(file(rules, -500).needs_review).toBe(false);
+  });
 });
 
 it('finds transactions by account, text and review', async () => {

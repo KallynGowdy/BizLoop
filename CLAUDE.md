@@ -7,7 +7,7 @@ An MCP server for running a business, on a Cloudflare Worker. Each business has 
   or keys, including in tests and examples. Use made-up ones.
 - Run `npm run check` before you commit. `npm run format` fixes formatting.
 - Tests run in the Workers runtime with real local D1, KV and R2, and a made-up network. A test that
-  reaches the real network fails.
+  reaches the real network fails. The dashboard's, in `dashboard/test`, run in jsdom with a made-up Worker.
 - Never edit a migration that's been merged. Add a new one.
 - `READ_ONLY` on a tool is a permission, not a hint: it lets every role, and every connected app that
   can read, use the tool. Never put it on one that changes anything.

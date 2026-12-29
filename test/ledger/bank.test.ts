@@ -1,8 +1,9 @@
 import { env } from 'cloudflare:workers';
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import worker from '../../src/index.ts';
 import { runImport } from '../../src/ledger/import.ts';
 import { checkBalances } from '../../src/ledger/plaid.ts';
-import { encrypt } from '../../src/ledger/secrets.ts';
+import { decrypt, encrypt } from '../../src/ledger/secrets.ts';
 import { amounts, callTool, ledger, mockFetch, only, send } from '../helpers.ts';
 
 const CHECKING = 'Assets:Bank:Checking';
@@ -391,4 +392,94 @@ it('does not close an account that a bank is imported into', async () => {
   await expect(callTool('close_account', { account: CHECKING })).rejects.toThrow(
     '1 bank account(s) are imported into it',
   );
+});
+
+it('uses rules for exports too, and leaves what was already imported alone', async () => {
+  await upload(['2026-12-10,PAPER SHOP #12,-5.00']);
+  await callTool('add_rule', { match: 'paper shop', account: 'Expenses:Software' });
+  await upload(['2026-12-20,PAPER SHOP #12,-6.00']);
+  expect((await ledger()).map((entry) => [amounts(entry)[1], entry.needs_review])).toEqual([
+    ['Expenses:Uncategorized 5.00', true],
+    ['Expenses:Software 6.00', false],
+  ]);
+});
+
+it('reads line breaks in quotes and blank lines, but not a quote that never ends', async () => {
+  await upload(['2026-12-10,"Two\r\nlines",-1.00', '', ',,', '2026-12-11,Next,-2.00']);
+  expect((await ledger()).map((entry) => entry.narration)).toEqual(['Two lines', 'Next']);
+  const bad = await upload(['2026-12-12,"Never ends,-1.00']);
+  expect(bad).toEqual({ status: 400, error: "A quote in it isn't closed" });
+});
+
+it('refuses a file that is too big, or does not say how big it is', async () => {
+  for (const headers of [{ 'Content-Length': '5000001' }, undefined]) {
+    const response = await send('/app/api/import', {
+      method: 'POST',
+      body: 'x',
+      ...(headers && { headers }),
+    });
+    expect(response.status).toBe(413);
+  }
+});
+
+it('does not add an export to a closed account, or while another import runs', async () => {
+  const card = 'Liabilities:CreditCard';
+  await callTool('close_account', { account: card });
+  expect((await upload(['2026-12-10,Lunch,-4.00'], undefined, card)).error).toContain('is open');
+
+  await env.DB.prepare('UPDATE import_lock SET held_until = ?')
+    .bind(Date.now() + 60_000)
+    .run();
+  expect((await upload(['2026-12-10,Lunch,-4.00'])).error).toContain('already running');
+  expect(await ledger()).toEqual([]);
+});
+
+it('gives up on a bank whose transactions never stop changing', async () => {
+  await connect();
+  plaid.add('t1', 5);
+  plaid.errors = Array(20).fill('TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION');
+  await expect(run()).rejects.toThrow('kept changing');
+  expect(await ledger()).toEqual([]);
+});
+
+describe('saved bank tokens', () => {
+  const key = env.TOKEN_KEY ?? '';
+
+  it('can be read only with the same key, and for the same bank', async () => {
+    const saved = await encrypt(key, 'checking', 'access-1');
+    expect(await decrypt(key, 'checking', saved)).toBe('access-1');
+    // Never the same twice, or two could be compared.
+    expect(await encrypt(key, 'checking', 'access-1')).not.toBe(saved);
+    const other = btoa('f'.repeat(32));
+    for (const read of [decrypt(key, 'card', saved), decrypt(other, 'checking', saved)]) {
+      await expect(read).rejects.toThrow("can't be read");
+    }
+  });
+
+  it('need a key that is long enough', async () => {
+    for (const bad of ['', 'not base64!', btoa('short')]) {
+      await expect(encrypt(bad, 'checking', 'access-1')).rejects.toThrow('must be 32 bytes');
+    }
+  });
+});
+
+describe('the daily run', () => {
+  const daily = () => worker.scheduled({} as never, env);
+  const backups = async () => (await env.FILES.list({ prefix: 'backups/' })).objects.length;
+
+  it('imports and backs up', async () => {
+    await connect();
+    plaid.add('t1', 12.34);
+    await daily();
+    expect(await ledger()).toHaveLength(1);
+    expect(await backups()).toBe(1);
+  });
+
+  it('still backs up if a bank fails, and names only the bank', async () => {
+    await connect();
+    await upload(['2026-12-10,Private purchase,-4.50']);
+    plaid.errors = ['ITEM_LOGIN_REQUIRED'];
+    await expect(daily()).rejects.toThrow(/^Couldn't import from plaid:checking$/);
+    expect(await backups()).toBe(1);
+  });
 });

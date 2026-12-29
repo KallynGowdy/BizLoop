@@ -44,7 +44,7 @@ export default defineConfig({
   server: {
     // The address stays as it is, because the Worker refuses requests from other sites.
     proxy: Object.fromEntries(
-      ['/app/api', '/app/import', '/app/ledger.beancount'].map((route) => [
+      ['/app/api', '/app/ledger.beancount'].map((route) => [
         route,
         { target: 'http://localhost:8787', changeOrigin: false },
       ]),

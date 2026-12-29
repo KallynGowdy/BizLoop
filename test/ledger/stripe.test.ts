@@ -187,3 +187,31 @@ it('compares the ledger with the balance Stripe reports', async () => {
   await run();
   expect(await checkBalances(env.DB)).toMatchObject([{ matches: false, difference: '-5.00' }]);
 });
+
+it('files new sales by the account of their product, and can say what was changed', async () => {
+  await callTool('set_stripe_product', { product_id: ONCE, account: 'Income:Pro' });
+  stripe.invoice(6000, [line(ONCE, 6000)]);
+  await run();
+  expect(amounts(await only())[1]).toBe('Income:Pro -60.00');
+  await expect(
+    callTool('set_stripe_product', { product_id: ONCE, account: 'Income:Nothing' }),
+  ).rejects.toThrow('Not an account');
+});
+
+it('can give a sale of an unknown product an account afterwards', async () => {
+  stripe.invoice(6000, [line('prod_other', 6000)], { fee: 204 });
+  await run();
+  const { id } = await only();
+  await callTool('categorize_transactions', { items: [{ id, account: 'Income:Pro' }] });
+  const entry = await only();
+  expect(amounts(entry)).toEqual([
+    'Assets:Stripe 57.96',
+    'Expenses:StripeFees 2.04',
+    'Income:Pro -60.00',
+  ]);
+  // It still covers the same time, which the monthly report needs.
+  expect(entry.postings[2]).toMatchObject({ service_start: '2026-12-10' });
+  // The next import doesn't bring it back.
+  await run();
+  expect(await only()).toEqual(entry);
+});
