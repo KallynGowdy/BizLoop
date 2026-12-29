@@ -29,8 +29,8 @@ Follow [docs/setup.md](docs/setup.md) to deploy it and connect it to Claude. To 
 
 ## Who can do what
 
-- **A person's role is the most they can do**: owner, accountant, marketing or read-only. Cloudflare
-  Access signs them in.
+- **A person's role is the most they can do**: owner, accountant, marketing or read-only. Owners
+  set them in the dashboard, and Cloudflare Access signs people in.
 - **An app gets the part of that they choose** when they connect it: nothing, read, or read and change, in
   each area.
 
@@ -55,6 +55,12 @@ npm run dev
 ```
 
 It keeps its data in `.wrangler`, away from the real books, and signs you in as
-`dev@localhost`. Its MCP address is `http://localhost:8787/mcp`, and the dashboard is at
+`dev@localhost`, an owner. Its MCP address is `http://localhost:8787/mcp`, and the dashboard is at
 `http://localhost:8787/app`. To see changes to the dashboard as you make them, also run
 `npm run dev:dashboard`, and open the address it gives.
+
+To try another role, change yours and reload:
+
+```bash
+npx wrangler d1 execute DB --local --command "UPDATE people SET role = 'marketing'"
+```

@@ -27,6 +27,8 @@ To add a tool to an area, add it to that area's `tools.ts`. To add an area:
 - **Put pages that people open under `/app`**, in `src/index.ts`, and check the person's access there.
   Cloudflare Access protects only `/app`, and `READ_ONLY` covers only tools. The dashboard gets its data from the tools themselves, so
   it needs no checks of its own. Hiding a button isn't one.
+- **Never make a tool that gives someone access or changes a role.** Only an owner can, on the dashboard's
+  **People** page (`src/people.ts`). Otherwise something Claude reads could trick it into letting someone in.
 - **Give tools names that are clear next to every other area's**, such as `query_ads` and not `query`.
 - **Mark tools that are hard to undo with `destructiveHint`.** Clients use it to decide when to ask.
 - **A Worker serves one business.** Never give it another's data or keys. To compare businesses, ask

@@ -7,7 +7,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "dev": "wrangler d1 migrations apply DB --local && wrangler d1 execute DB --local --file scripts/dev-owner.sql && wrangler dev",
     "dev:dashboard": "vite dashboard",
     "build": "vite build dashboard",
     "check": "npm run lint && npm run build && npm run typecheck && npm test",
@@ -16,7 +16,7 @@
     "typecheck": "tsc && tsc -p scripts && tsc -p dashboard",
     "test": "node --test \"scripts/*.test.ts\" && vitest run && vitest run --config dashboard/vitest.config.ts",
     "deploy": "node scripts/run.ts deploy",
-    "roles": "node scripts/run.ts roles",
+    "owner": "node scripts/run.ts owner",
     "wrangler": "node scripts/run.ts wrangler",
     "sign-in": "node scripts/sign-in.ts"
   },

@@ -25,7 +25,7 @@ describe('what each person gets', () => {
   it('starts with ads if the business has no ledger', async () => {
     new FakeWorker('owner', { ledger: 'none', 'google-ads': 'write' });
     open('/');
-    expect(await links()).toEqual(['Google Ads', 'Connected apps']);
+    expect(await links()).toEqual(['Google Ads', 'Connected apps', 'People']);
     expect(await screen.findByRole('heading', { level: 1, name: 'Google Ads' })).toBeTruthy();
   });
 

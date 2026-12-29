@@ -1,5 +1,8 @@
 import type { Area } from './roles.ts';
 
+/** What was changed: something in an area, or who has a role. */
+type Changed = Area | 'people';
+
 /**
  * A statement that records who changed what. Put it in the same `batch` as the change,
  * so that one is never saved without the other.
@@ -9,7 +12,7 @@ export function logChange(
   who: string,
   action: string,
   details: unknown,
-  area: Area = 'ledger',
+  area: Changed = 'ledger',
 ): D1PreparedStatement {
   return logChanges(db, who, action, [details], area);
 }
@@ -20,7 +23,7 @@ export function logChanges(
   who: string,
   action: string,
   details: unknown[],
-  area: Area = 'ledger',
+  area: Changed = 'ledger',
 ): D1PreparedStatement {
   return db
     .prepare(

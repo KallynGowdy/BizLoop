@@ -5,7 +5,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import type { Me } from '../../../src/dashboard-types.ts';
 
-export type { ConnectedApp } from '../../../src/dashboard-types.ts';
+export type { ConnectedApp, PersonWithRole } from '../../../src/dashboard-types.ts';
 
 /** Cloudflare Access wants the person to sign in again. */
 export class SignedOut extends Error {

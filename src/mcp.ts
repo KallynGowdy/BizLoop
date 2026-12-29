@@ -79,7 +79,7 @@ function limits(area: Area, person: Person, access: Access): string {
   if (access[area] === 'write') return 'You can read and change this.';
   const able = access[area] === 'read' ? 'You can only read this' : "You can't use this";
   return access[area] === person.access[area]
-    ? `${able}, because of the person's role (${person.role}). Only the owner can change that.`
+    ? `${able}, because of the person's role (${person.role}). An owner can change that in the dashboard.`
     : `${able}, because that's what the person chose when they connected this app. They can \
 connect it again to choose differently.`;
 }

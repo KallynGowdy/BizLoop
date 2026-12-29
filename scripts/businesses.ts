@@ -1,12 +1,12 @@
 /**
- * Each business has its own Worker, with its own storage, keys and roles. This reads
+ * Each business has its own Worker, with its own storage and keys. This reads
  * businesses.json, and writes the Wrangler config for one business.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { experimental_readRawConfig as readConfig } from 'wrangler';
-import { AREAS, type Area, parseRoles } from '../src/roles.ts';
+import { AREAS, type Area } from '../src/roles.ts';
 
 export const ROOT = path.join(import.meta.dirname, '..');
 const WRANGLER = path.join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
@@ -17,8 +17,6 @@ export interface Business {
   name: string;
   /** The name of a Worker that was deployed before, whose storage and address it keeps. */
   worker: string | undefined;
-  /** The `ROLES` secret. */
-  roles: string;
   areas: Area[];
   settings: Record<string, string>;
 }
@@ -66,9 +64,12 @@ export function parseBusinesses(json: string): Business[] {
 }
 
 function parseBusiness(id: string, value: Record<string, unknown>): Business {
-  const { name, roles, areas = ALL_AREAS, settings = {}, worker, ...unknown } = value;
+  const { name, areas = ALL_AREAS, settings = {}, worker, ...unknown } = value;
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id) || id.length > 30) {
     throw new Error('the ID must be up to 30 lowercase letters, numbers and single dashes');
+  }
+  if ('roles' in unknown) {
+    throw new Error('take "roles" out. Owners now set them in the dashboard. See docs/setup.md');
   }
   const [extra] = Object.keys(unknown);
   if (extra) throw new Error(`unknown setting "${extra}"`);
@@ -79,8 +80,6 @@ function parseBusiness(id: string, value: Record<string, unknown>): Business {
   if (worker !== undefined && (typeof worker !== 'string' || !/^[a-z0-9-]+$/.test(worker))) {
     throw new Error('"worker" must be the name of a Worker');
   }
-  const known = parseRoles(JSON.stringify(roles ?? {}));
-  if (![...known.values()].includes('owner')) throw new Error('it needs an owner in roles');
   if (!Array.isArray(areas) || !areas.length || areas.some((area) => !ALL_AREAS.includes(area))) {
     throw new Error(`"areas" must be a list with any of ${ALL_AREAS.join(', ')}`);
   }
@@ -91,7 +90,6 @@ function parseBusiness(id: string, value: Record<string, unknown>): Business {
     id,
     name,
     worker,
-    roles: JSON.stringify(Object.fromEntries(known)),
     areas,
     settings: settings as Record<string, string>,
   };

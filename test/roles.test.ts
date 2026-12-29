@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { findPerson } from '../src/roles.ts';
+import { findPerson } from '../src/access.ts';
 import { ask, callTool, context, listTools, mcpRequest, mcpResult, send } from './helpers.ts';
 
 // If a test here fails because of a new tool, make sure that it really changes nothing.
@@ -68,24 +68,22 @@ describe('roles', () => {
     }
   });
 
-  it('are none if they are missing or have a mistake', () => {
-    const { AREAS } = env;
-    expect(findPerson({ ROLES: env.ROLES ?? '', AREAS }, 'Owner@Example.com')).toMatchObject({
+  it('are none if they are missing or unknown', async () => {
+    expect(await findPerson(env, ' Owner@Example.com')).toMatchObject({
       email: 'owner@example.com',
       role: 'owner',
     });
-    expect(findPerson({ ROLES: env.ROLES ?? '', AREAS }, undefined)).toContain('no role here');
-    for (const ROLES of [
-      '',
-      'oops',
-      '[]',
-      '{"owner@example.com": "admin"}',
-      '{"owner@example.com": "toString"}',
-      '{"owner@example.com": "owner", "reader@example.com": "reader"}',
-      '{"owner@example.com": "owner", "Owner@example.com": "read-only"}',
-    ]) {
-      expect(findPerson({ ROLES, AREAS }, 'owner@example.com')).toContain('ROLES');
+    for (const email of [undefined, '', 'stranger@example.com']) {
+      expect(await findPerson(env, email)).toContain('no role here');
     }
+    for (const role of ['admin', 'toString', '']) {
+      await env.DB.prepare("UPDATE people SET role = ? WHERE email = 'reader@example.com'")
+        .bind(role)
+        .run();
+      expect(await findPerson(env, 'reader@example.com')).toContain('no role here');
+    }
+    await env.DB.exec('DELETE FROM people');
+    expect(await findPerson(env, 'owner@example.com')).toContain('npm run owner');
   });
 });
 
@@ -134,6 +132,7 @@ describe('pages', () => {
       '/app/',
       '/app/authorize',
       '/app/api/import',
+      '/app/api/people',
       '/app/ledger.beancount',
     ]) {
       expect((await send(path, {}, context(null))).status).toBe(403);
@@ -146,6 +145,7 @@ describe('pages', () => {
       '/app/api/apps/disconnect',
       '/app/authorize',
       '/app/api/import',
+      '/app/api/people/add',
     ]) {
       const headers = { Origin: 'https://evil.example' };
       expect((await send(path, { method: 'POST', headers })).status).toBe(403);

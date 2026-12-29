@@ -9,21 +9,12 @@ import {
   type OAuthHelpers,
   OAuthResourceServer,
 } from '@cloudflare/workers-oauth-provider';
-import { refuse } from './access.ts';
+import { findPerson, refuse } from './access.ts';
 import type { ConnectedApp } from './dashboard-types.ts';
 import type { Env } from './env.ts';
 import { serveMcp } from './mcp.ts';
 import { escapeHtml, page } from './page.ts';
-import {
-  AREAS,
-  type Area,
-  findPerson,
-  forEachArea,
-  limitTo,
-  type Person,
-  SCOPES,
-  toScopes,
-} from './roles.ts';
+import { AREAS, type Area, forEachArea, limitTo, type Person, SCOPES, toScopes } from './roles.ts';
 
 const LEVELS = { none: 'No access', read: 'Read', write: 'Read and change' } as const;
 
@@ -48,9 +39,8 @@ function servers(origin: string) {
     resourceMetadata: { resource, authorization_servers: [origin], resource_name: 'BizLoop' },
     validateToken: (env) => (audience, token) => authorization.validateToken(audience, token, env),
     handler: {
-      fetch(request, env, ctx) {
-        // Looked up each time, so a changed role counts right away.
-        const person = findPerson(env, ctx.props.email);
+      async fetch(request, env, ctx) {
+        const person = await findPerson(env, ctx.props.email);
         if (typeof person === 'string') return refuse(person);
         return serveMcp(request, env, person, limitTo(person.access, ctx.auth.scope));
       },
@@ -165,7 +155,7 @@ async function decide(
   const metadata: Connection = { name: app.clientName, host: app.redirectHost };
   const { redirectTo } = await oauth.completeAuthorization({
     request: approved,
-    userId: await userId(person),
+    userId: await userId(person.email),
     metadata,
     scope,
     props: { email: person.email },
@@ -180,7 +170,7 @@ export async function connectedApps(
   env: Env,
   person: Person,
 ): Promise<ConnectedApp[]> {
-  const { items } = await helpers(request, env).listUserGrants(await userId(person));
+  const { items } = await helpers(request, env).listUserGrants(await userId(person.email));
   return items.map((grant) => ({
     ...(grant.metadata as Connection),
     id: grant.id,
@@ -196,11 +186,23 @@ export async function disconnectApp(
   person: Person,
   id: string,
 ): Promise<void> {
-  await helpers(request, env).revokeGrant(id, await userId(person));
+  await helpers(request, env).revokeGrant(id, await userId(person.email));
+}
+
+/** Disconnects every app that someone connected. */
+export async function disconnectAll(request: Request, env: Env, email: string): Promise<void> {
+  const oauth = helpers(request, env);
+  const user = await userId(email);
+  let cursor: string | undefined;
+  do {
+    const page = await oauth.listUserGrants(user, cursor ? { cursor } : {});
+    for (const { id } of page.items) await oauth.revokeGrant(id, user);
+    cursor = page.cursor;
+  } while (cursor);
 }
 
 /** Part of every token, so it isn't the email itself. */
-async function userId({ email }: Person): Promise<string> {
+async function userId(email: string): Promise<string> {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }

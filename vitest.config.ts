@@ -10,12 +10,6 @@ export default defineConfig({
         // These replace anything in .dev.vars, so tests never see a real key.
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, 'migrations')),
-          ROLES: JSON.stringify({
-            'owner@example.com': 'owner',
-            'accountant@example.com': 'accountant',
-            'marketing@example.com': 'marketing',
-            'reader@example.com': 'read-only',
-          }),
           GOOGLE_CLIENT_ID: 'test-client',
           GOOGLE_CLIENT_SECRET: 'test-secret',
           GOOGLE_REFRESH_TOKEN: 'test-refresh',

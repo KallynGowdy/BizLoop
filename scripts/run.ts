@@ -3,8 +3,7 @@
  *
  *   npm run deploy                             every business
  *   npm run deploy -- acme                     one business
- *   npm run deploy -- --keep-roles             leaves who has which role as it is
- *   npm run roles -- acme                      only saves who has which role
+ *   npm run owner -- acme you@example.com      makes someone an owner of a business
  *   npm run wrangler -- acme secret put NAME   any Wrangler command, for one business
  */
 import {
@@ -13,8 +12,8 @@ import {
   listNamespaces,
   loadBusinesses,
   runWrangler,
-  saveSecrets,
 } from './businesses.ts';
+import { addOwner } from './owner.ts';
 
 const [command, ...args] = process.argv.slice(2);
 
@@ -25,17 +24,22 @@ try {
     const business = findBusiness(businesses, id);
     if (!rest.length) throw new Error('Like: npm run wrangler -- acme tail');
     if (!runWrangler(business, rest)) process.exitCode = 1;
-  } else if (command === 'deploy' || command === 'roles') {
-    const keepRoles = command === 'deploy' && args.includes('--keep-roles');
-    const [id, ...extra] = args.filter((arg) => arg !== '--keep-roles');
+  } else if (command === 'owner') {
+    const [id, email, ...extra] = args;
+    const business = findBusiness(businesses, id);
+    const sql = addOwner(email);
     if (extra.length) throw new Error(`Didn't expect "${extra.join(' ')}"`);
-    const namespaces = command === 'deploy' ? listNamespaces() : [];
+    if (!runWrangler(business, ['d1', 'execute', 'DB', '--remote', '--command', sql])) {
+      throw new Error("That didn't work. If there's no such table, deploy the business first");
+    }
+    console.log(`\n${email} is now an owner of ${business.name}.`);
+  } else if (command === 'deploy') {
+    const [id, ...extra] = args;
+    if (extra.length) throw new Error(`Didn't expect "${extra.join(' ')}"`);
+    const namespaces = listNamespaces();
     const failed = (id ? [findBusiness(businesses, id)] : businesses).filter((business) => {
       console.log(`\n=== ${business.name} ===`);
-      const worked =
-        (command === 'roles' || deploy(business, namespaces)) &&
-        (keepRoles || saveSecrets(business, { ROLES: business.roles }));
-      return !worked;
+      return !deploy(business, namespaces);
     });
     if (failed.length) {
       throw new Error(`\nDidn't finish: ${failed.map((business) => business.id).join(', ')}`);

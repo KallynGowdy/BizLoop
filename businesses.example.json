@@ -1,10 +1,6 @@
 {
   "acme": {
     "name": "Acme Goods",
-    "roles": {
-      "you@example.com": "owner",
-      "accountant@example.com": "accountant"
-    },
     "settings": {
       "START_DATE": "2026-01-01",
       "TIMEZONE": "America/New_York",
@@ -14,10 +10,6 @@
   },
   "sample-studio": {
     "name": "Sample Studio",
-    "roles": {
-      "you@example.com": "owner",
-      "marketer@example.com": "marketing"
-    },
     "areas": ["ledger"],
     "settings": { "START_DATE": "2026-06-01", "TIMEZONE": "America/Chicago" }
   }

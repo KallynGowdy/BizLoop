@@ -26,8 +26,7 @@ log=$(mktemp)
 export WRANGLER_LOG_PATH="$log.wrangler" WRANGLER_SEND_METRICS=false
 trap 'rm -rf businesses.json wrangler.*.jsonc "$log" "$log.wrangler"' EXIT
 
-# An old copy of businesses.json must not let someone back in, so this leaves roles alone.
-if npm run deploy -- --keep-roles > "$log" 2>&1; then
+if npm run deploy > "$log" 2>&1; then
   echo "Deployed every business."
 else
   codes=$(grep -oE 'code: [0-9]+' "$log" | sort -u | paste -sd ',' - || true)

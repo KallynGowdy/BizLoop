@@ -8,8 +8,7 @@ import {
   type WranglerConfig,
 } from './businesses.ts';
 
-const roles = { 'a@example.com': 'owner' };
-const acme = { name: 'Acme', roles, settings: { START_DATE: '2026-02-01' } };
+const acme = { name: 'Acme', settings: { START_DATE: '2026-02-01' } };
 const parse = (value: unknown) => parseBusinesses(JSON.stringify(value));
 
 /** As it could be if someone deployed it directly, with IDs written into it. */
@@ -78,8 +77,7 @@ test('mistakes are refused', () => {
     [{}, /no businesses/],
     [{ 'Acme Inc': acme }, /lowercase/],
     [{ acme: { ...acme, name: '' } }, /needs a name/],
-    [{ acme: { ...acme, roles: undefined } }, /needs an owner/],
-    [{ acme: { ...acme, roles: { 'a@example.com': 'boss' } } }, /acme: ROLES has an unknown role/],
+    [{ acme: { ...acme, roles: { 'a@example.com': 'owner' } } }, /in the dashboard/],
     [{ acme: { ...acme, areas: [] } }, /"areas" must be/],
     [{ acme: { ...acme, areas: ['legder'] } }, /"areas" must be/],
     [{ acme: { ...acme, ledger: {} } }, /unknown setting "ledger"/],

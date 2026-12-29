@@ -16,6 +16,7 @@ import { Ads } from '@/pages/ads';
 import { Apps } from '@/pages/apps';
 import { Import } from '@/pages/import';
 import { Overview } from '@/pages/overview';
+import { People } from '@/pages/people';
 import { type Filters, Transactions } from '@/pages/transactions';
 import { isDate } from '../../src/ledger/values.ts';
 
@@ -49,6 +50,7 @@ const routes = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/import', component: Import }),
   createRoute({ getParentRoute: () => root, path: '/ads', component: Ads }),
   createRoute({ getParentRoute: () => root, path: '/apps', component: Apps }),
+  createRoute({ getParentRoute: () => root, path: '/people', component: People }),
 ]);
 
 /** A business without a ledger starts with its ads. */
@@ -94,6 +96,11 @@ function Layout() {
             <Link to="/apps" className={link}>
               Connected apps
             </Link>
+            {role === 'owner' && (
+              <Link to="/people" className={link}>
+                People
+              </Link>
+            )}
           </nav>
           <span className="ml-auto text-sm text-muted-foreground">
             {email} ({role})

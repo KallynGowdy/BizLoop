@@ -2,7 +2,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, vi } from 'vitest';
-import type { Account, Transaction } from '@/lib/api';
+import type { Account, PersonWithRole, Transaction } from '@/lib/api';
 import type { Me } from '../../src/dashboard-types.ts';
 import { createApp } from '../src/app.tsx';
 
@@ -50,6 +50,10 @@ export function transaction(id: string, payee: string, given: Partial<Transactio
 export class FakeWorker {
   calls: { name: string; args: Args }[] = [];
   uploads: FormData[] = [];
+  people: PersonWithRole[] = [];
+  /** What was asked of `/app/api/people`, and why it's refused, if it is. */
+  changes: [string, unknown][] = [];
+  refusal: string | undefined;
   /** What `/app/api/import` answers. */
   answerImport: (form: FormData) => Response = () => Response.json({});
   tools: Record<string, Tool> = {
@@ -85,6 +89,16 @@ export class FakeWorker {
           return Response.json(me);
         case '/app/api/apps':
           return Response.json([]);
+        case '/app/api/people':
+          return Response.json(this.people);
+        case '/app/api/people/add':
+        case '/app/api/people/change':
+        case '/app/api/people/remove':
+          this.changes.push([
+            String(url).slice('/app/api/'.length),
+            JSON.parse(String(init?.body)),
+          ]);
+          return this.refusal ? new Response(this.refusal, { status: 409 }) : Response.json({});
         case '/app/api/import': {
           const form = init?.body as unknown as FormData;
           this.uploads.push(form);

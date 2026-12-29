@@ -17,8 +17,6 @@ export interface Env {
   MAX_DAILY_BUDGET: string;
   /** The only ad accounts it can use, with commas in between. Empty means all of them. */
   CUSTOMER_IDS: string;
-  /** A secret: who has which role. Nobody gets in without it. */
-  ROLES?: string;
   // Secrets. A source without its keys is skipped.
   STRIPE_RESTRICTED_KEY?: string;
   PLAID_CLIENT_ID?: string;

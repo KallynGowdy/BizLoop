@@ -1,7 +1,7 @@
 /** Connects an app the way Claude does, from finding out how to sign in to using a tool. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { context, mcpRequest, mcpResult, ORIGIN, send } from './helpers.ts';
+import { context, mcpRequest, mcpResult, ORIGIN, post, send } from './helpers.ts';
 
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
 const VERIFIER = 'a-made-up-code-verifier-that-is-at-least-43-characters';
@@ -203,10 +203,17 @@ describe('a connected app', () => {
   it('loses access as soon as the person does', async () => {
     const token = await connect('owner@example.com', { ledger: 'write' });
     expect(await tools(token)).toContain('add_transaction');
-    const less = { ROLES: '{"owner@example.com": "read-only"}' };
-    expect(await tools(token, less)).not.toContain('add_transaction');
-    const gone = { ROLES: '{"someone@example.com": "owner"}' };
-    expect((await call(token, 'tools/list', {}, gone)).status).toBe(403);
+    // Someone else has to be an owner first.
+    await post('people/add', { email: 'second@example.com', role: 'owner' });
+    const owner = { email: 'owner@example.com' };
+    await post('people/change', { ...owner, role: 'read-only' }, 'second@example.com');
+    expect(await tools(token)).not.toContain('add_transaction');
+    await post('people/remove', owner, 'second@example.com');
+    expect((await call(token, 'tools/list', {})).status).not.toBe(200);
+    // Being added back doesn't bring back what they had connected.
+    await post('people/add', { ...owner, role: 'owner' }, 'second@example.com');
+    expect((await call(token, 'tools/list', {})).status).toBe(401);
+    expect(await (await send('/app/api/apps')).json()).toEqual([]);
   });
 
   it('records changes under the person who connected it', async () => {

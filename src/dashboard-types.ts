@@ -12,6 +12,13 @@ export interface Me {
   mcp_url: string;
 }
 
+export interface PersonWithRole {
+  email: string;
+  role: Role;
+  changed_at: string;
+  changed_by: string;
+}
+
 export interface ConnectedApp {
   id: string;
   name: string;

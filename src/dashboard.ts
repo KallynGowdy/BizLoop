@@ -7,6 +7,7 @@ import type { Env } from './env.ts';
 import { upload } from './ledger/upload.ts';
 import { localDate } from './ledger/values.ts';
 import { serveMcp } from './mcp.ts';
+import { servePeople } from './people.ts';
 import type { Person } from './roles.ts';
 
 const FILES = new Map(Object.entries(files as Record<string, string>));
@@ -39,6 +40,7 @@ export function serveDashboard(pathname: string): Response {
 /** `person` has been signed in, and the request didn't come from another site. */
 export async function dashboardApi(request: Request, env: Env, person: Person): Promise<Response> {
   const { origin, pathname } = new URL(request.url);
+  if (/^\/app\/api\/people(\/|$)/.test(pathname)) return servePeople(request, env, person);
   switch (`${request.method} ${pathname.replace('/app/api/', '')}`) {
     case 'GET me': {
       const me: Me = {

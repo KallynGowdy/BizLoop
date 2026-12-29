@@ -1,11 +1,12 @@
 import { env } from 'cloudflare:workers';
 import { vi } from 'vitest';
+import { findPerson } from '../src/access.ts';
 import type { Env } from '../src/env.ts';
 import worker from '../src/index.ts';
 import { findTransactions, type Transaction } from '../src/ledger/books.ts';
 import { decimal } from '../src/ledger/values.ts';
 import { serveMcp } from '../src/mcp.ts';
-import { findPerson, limitTo, SCOPES } from '../src/roles.ts';
+import { limitTo, SCOPES } from '../src/roles.ts';
 
 export const ORIGIN = 'https://bizloop.example.com';
 
@@ -22,6 +23,12 @@ export function send(
 ): Promise<Response> {
   const request = new Request(`${ORIGIN}${path}`, { redirect: 'manual', ...init });
   return worker.fetch(request as never, { ...env, ...settings }, ctx) as Promise<Response>;
+}
+
+/** Asks for something the way the dashboard does. */
+export function post(path: string, body: object, email = 'owner@example.com'): Promise<Response> {
+  const init = { method: 'POST', headers: { Origin: ORIGIN }, body: JSON.stringify(body) };
+  return send(`/app/api/${path}`, init, context(email));
 }
 
 export function mcpRequest(method: string, params: object): RequestInit {
@@ -58,7 +65,7 @@ export async function ask(
   settings: Partial<Env> = {},
 ) {
   const used = { ...env, ...settings };
-  const person = findPerson(used, email);
+  const person = await findPerson(used, email);
   if (typeof person === 'string') throw new Error(person);
   const request = new Request(`${ORIGIN}/mcp`, mcpRequest(method, params));
   return mcpResult(await serveMcp(request, used, person, limitTo(person.access, scopes)));
