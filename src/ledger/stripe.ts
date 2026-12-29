@@ -7,7 +7,6 @@
  */
 
 import type { Env } from '../env.ts';
-import { fetchWithRetry } from '../http.ts';
 import {
   insertTransactions,
   knownImports,
@@ -21,11 +20,8 @@ import {
   SUSPENSE,
   UNCATEGORIZED_INCOME,
 } from './books.ts';
+import { type Get, stripeClient } from './stripe-api.ts';
 import { addDays, chunks, daysBetween, localDate, sum } from './values.ts';
-
-// The objects between a charge and its invoice change between API versions, so check
-// `findPurchase` against Stripe's docs before changing this.
-const API_VERSION = '2026-12-16.endive';
 
 // How far before the newest import each run looks again, in case one showed up late.
 const OVERLAP_DAYS = 7;
@@ -85,10 +81,8 @@ interface CheckoutItem {
   price: { product: string } | null;
 }
 
-type Get = <T>(path: string, parameters?: Record<string, string | number>) => Promise<T>;
-
 export async function importStripe(env: Env, key: string): Promise<number> {
-  const get = client(key);
+  const get = stripeClient(key);
   const { DB: db, TIMEZONE: timezone, START_DATE: startDate } = env;
   const newest = await db
     .prepare(`SELECT MAX(date) AS date FROM transactions WHERE import_id LIKE 'stripe:%'`)
@@ -142,24 +136,6 @@ export async function importStripe(env: Env, key: string): Promise<number> {
     .bind(STRIPE, sum(parts.map((p) => p.amount)), new Date().toISOString())
     .run();
   return fresh.length;
-}
-
-function client(key: string): Get {
-  return async (path, parameters = {}) => {
-    const url = new URL(`https://api.stripe.com/v1/${path}`);
-    for (const [name, value] of Object.entries(parameters)) {
-      url.searchParams.set(name, String(value));
-    }
-    const response = await fetchWithRetry(url.href, {
-      headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': API_VERSION },
-    });
-    const body = await response.json<{ error?: { code?: string; message?: string } }>();
-    if (!response.ok) {
-      const reason = body.error?.message ?? body.error?.code ?? response.status;
-      throw new Error(`Stripe refused to read ${path.split('/')[0]}: ${reason}`);
-    }
-    return body as never;
-  };
 }
 
 async function list<T extends { id?: string }>(

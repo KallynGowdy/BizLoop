@@ -19,6 +19,7 @@ const REFERENCES = [
   ['rules', 'account'],
   ['stripe_products', 'account'],
   ['bank_accounts', 'account'],
+  ['stripe_accounts', 'account'],
   ['export_rows', 'account'],
   ['reported_balances', 'account'],
 ] as const;
@@ -99,7 +100,9 @@ export async function closeAccount(env: Env, who: string, name: string): Promise
             WHERE p.account = ?1) AS latest,
            (SELECT COUNT(*) FROM rules WHERE account = ?1) AS rules,
            (SELECT COUNT(*) FROM stripe_products WHERE account = ?1) AS products,
-           (SELECT COUNT(*) FROM bank_accounts WHERE account = ?1) AS banks`,
+           (SELECT COUNT(*) FROM bank_accounts WHERE account = ?1)
+             + (SELECT COUNT(*) FROM stripe_accounts WHERE account = ?1 AND status <> 'closed')
+             AS banks`,
       )
       .bind(name)
       .first<{

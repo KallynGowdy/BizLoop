@@ -4,7 +4,7 @@ Your business's double-entry books. It's the same idea as keeping
 [Beancount](https://beancount.github.io/) files in a repository, but in a database that Claude
 can work with.
 
-- **Every day** it imports what's new from Stripe and your banks, picks an account for each
+- **Every day** it imports what's new from Stripe, Stripe Treasury and your banks, picks an account for each
   transaction by your rules, and saves a backup.
 - **When it isn't sure**, it marks the transaction as needing review. Ask Claude to go
   through those with you.
@@ -35,6 +35,29 @@ product's account. Sales of any other product need review.
 On Cloudflare's free plan, a Worker can make only 50 outside requests each time it runs,
 which is about a dozen sales. A bigger import stops partway, keeps what it has, and goes on from there
 the next time.
+
+### Bank accounts in Stripe Treasury
+
+If Stripe pays out to a bank account that you opened in [Stripe Treasury](https://dashboard.stripe.com/treasury),
+it's imported straight from Stripe. Don't connect it through Plaid too, or it's counted twice.
+
+1. Also give the restricted key **Read** access to Stripe Treasury's financial accounts, transactions and received
+   credits. Without the first, imports skip these accounts and say nothing until you've done step 2, which names
+   what it couldn't read.
+2. Ask Claude to list your Stripe accounts, and to open a ledger account for each one you use, such as
+   `Assets:Bank:StripeChecking`.
+3. In Stripe, choose that account for your payouts. BizLoop only reads from Stripe, so it can't do this.
+
+`Assets:Stripe` is still the balance that sales go to first. A payout, or a transfer between two of your Stripe
+accounts, goes through `Assets:Clearing:StripePayouts` on both sides, so it isn't income or spending. That account
+returns to 0 once both sides arrive. Anything else, such as a bill you pay, gets its account by your rules, once
+Stripe has finished it.
+
+- **An account you haven't chosen a ledger account for** isn't imported. Once money moves through it, the import
+  says so.
+- **A transfer to or from another bank** goes through the same account. If that bank is connected too, ask Claude for a
+  rule that sends its side to `Assets:Clearing:StripePayouts`. If it isn't in the ledger, change the account of the
+  Stripe side, such as to `Equity:OwnerDraws`.
 
 ## Banks and cards
 

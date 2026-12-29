@@ -5,6 +5,7 @@ import { exportBeancount } from './beancount.ts';
 import { importExports } from './exports.ts';
 import { importBank, plaidIsSetUp } from './plaid.ts';
 import { importStripe } from './stripe.ts';
+import { findStripeAccounts, importStripeAccount } from './treasury.ts';
 import { localDate } from './values.ts';
 
 const LOCK_MS = 15 * 60 * 1000;
@@ -28,7 +29,18 @@ export async function runImport(env: Env): Promise<ImportResult[]> {
       }
     };
     const key = env.STRIPE_RESTRICTED_KEY;
-    if (key) await run('stripe', () => importStripe(env, key));
+    if (key) {
+      await run('stripe', () => importStripe(env, key));
+      let accounts: { id: string; name: string }[] = [];
+      try {
+        accounts = await findStripeAccounts(env);
+      } catch (error) {
+        await run('stripe accounts', () => Promise.reject(error));
+      }
+      for (const { id, name } of accounts) {
+        await run(`stripe:${name}`, () => importStripeAccount(env, id));
+      }
+    }
     if (plaidIsSetUp(env)) {
       const { results: banks } = await env.DB.prepare(
         'SELECT name FROM bank_connections ORDER BY name',

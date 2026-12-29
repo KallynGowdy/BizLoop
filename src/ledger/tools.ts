@@ -13,6 +13,7 @@ import { monthlyReport, taxReport } from './reports.ts';
 import { loadRules } from './rules.ts';
 import { UNCATEGORIZED } from './shared.ts';
 import { summarize } from './summary.ts';
+import { listStripeAccounts, setStripeAccount } from './treasury.ts';
 import { decimal, isDate, parseCents } from './values.ts';
 
 const INSTRUCTIONS = `\
@@ -59,7 +60,7 @@ function add(server: Tools, env: Env, who: string, origin: string): void {
       annotations: READ_ONLY,
     },
     async () => {
-      const [balances, run, counts, attention, banks] = await Promise.all([
+      const [balances, run, counts, attention, banks, stripeAccounts] = await Promise.all([
         checkBalances(db),
         db
           .prepare('SELECT finished_at, results FROM import_runs ORDER BY id DESC LIMIT 1')
@@ -75,6 +76,7 @@ function add(server: Tools, env: Env, who: string, origin: string): void {
           .first(),
         db.prepare('SELECT id, message FROM attention WHERE resolved_at IS NULL ORDER BY id').all(),
         db.prepare('SELECT connection, plaid_id, name, mask, account FROM bank_accounts').all(),
+        db.prepare('SELECT stripe_id, name, status, account FROM stripe_accounts').all(),
       ]);
       return json({
         business: env.BUSINESS,
@@ -87,6 +89,7 @@ function add(server: Tools, env: Env, who: string, origin: string): void {
         },
         sources: {
           stripe: env.STRIPE_RESTRICTED_KEY ? 'set up' : 'not set up',
+          stripe_accounts: stripeAccounts.results,
           plaid: plaidIsSetUp(env) ? 'set up' : 'not set up',
           bank_accounts: banks.results,
           bank_export_uploads: `${origin}/app/import`,
@@ -418,6 +421,29 @@ function add(server: Tools, env: Env, who: string, origin: string): void {
         logChange(db, who, 'set_stripe_product', { product_id, account: name }),
       ]);
       return text(`${product_id} goes to ${name}`);
+    },
+  );
+
+  server.registerTool(
+    'list_stripe_accounts',
+    {
+      description:
+        "The business's own bank accounts in Stripe Treasury, with what each holds now and the ledger account it's imported into. The Stripe balance that sales go to first isn't one of them: that's Assets:Stripe.",
+      annotations: READ_ONLY,
+    },
+    async () => json(await listStripeAccounts(env)),
+  );
+
+  server.registerTool(
+    'set_stripe_account',
+    {
+      description:
+        'Sets the ledger account for a bank account in Stripe Treasury, and imports it from now on, including its past transactions. Give each its own, like Assets:Bank:StripeChecking. Payouts and transfers between accounts are matched up by themselves.',
+      inputSchema: z.object({ stripe_id: z.string().regex(/^fa_\w+$/), account }),
+    },
+    async ({ stripe_id, account: name }) => {
+      await setStripeAccount(env, who, stripe_id, name);
+      return text(`${stripe_id} goes to ${name}`);
     },
   );
 

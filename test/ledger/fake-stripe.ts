@@ -4,6 +4,11 @@ export const PRO = 'prod_pro';
 export const TEAM = 'prod_team';
 export const ONCE = 'prod_once';
 
+interface Credit {
+  balance_transfer?: { type: string };
+  bank_transfer?: object;
+}
+
 type Item = Record<string, unknown> & { id: string };
 
 /** Noon in New York, unless another hour of UTC is given. */
@@ -38,6 +43,12 @@ export class FakeStripe {
   pageSize = 100;
   balance: number | null = null;
   transactions: (Item & { created: number; net: number })[] = [];
+  /** Its accounts in Stripe Treasury, and what each holds. */
+  accounts = new Map<string, { name: string | null; status: string; out: number }>();
+  /** Set this to be refused, like a key without that permission. */
+  treasuryError: number | null = null;
+  moves: (Item & { created: string; financial_account: string; status: string; cents: number })[] =
+    [];
   private objects = new Map<string, unknown>();
   private lists = new Map<string, Item[]>();
   private invoiceOf = new Map<string, string>();
@@ -102,7 +113,94 @@ export class FakeStripe {
     ]);
   }
 
+  account(id: string, name: string | null = null): void {
+    this.accounts.set(id, { name, status: 'open', out: 0 });
+  }
+
+  /** Money going in or out of an account in Stripe Treasury. */
+  move(
+    account: string,
+    category: string,
+    cents: number,
+    options: {
+      date?: string;
+      posted?: string;
+      status?: string;
+      currency?: string;
+      from?: string;
+      text?: string;
+      credit?: Credit;
+    } = {},
+  ) {
+    const { date = '2026-12-10', status = 'posted', currency = 'usd', credit } = options;
+    const number = this.moves.length + 1;
+    if (credit) this.objects.set(`/v2/money_management/received_credits/rc_${number}`, credit);
+    const move = {
+      id: `trxn_${number}`,
+      financial_account: account,
+      category,
+      cents,
+      status,
+      balance_impact: { available: { value: cents, currency } },
+      counterparty: options.from ? { name: options.from } : null,
+      created: `${date}T17:00:00.000Z`,
+      description: options.text ?? null,
+      flow: credit ? { received_credit: `rc_${number}` } : {},
+      status_transitions: { posted_at: `${options.posted ?? date}T17:00:00.000Z` },
+    };
+    this.moves.push(move);
+    return move;
+  }
+
+  private treasury(path: string, query: URLSearchParams): unknown {
+    if (this.treasuryError) {
+      const error = { message: 'The key needs another permission' };
+      return Response.json({ error }, { status: this.treasuryError });
+    }
+    const usd = (value: number) => ({ usd: { value, currency: 'usd' } });
+    const show = (id: string) => {
+      const account = this.accounts.get(id);
+      if (!account) throw new Error(`There is no ${id}`);
+      const { name, status, out } = account;
+      const posted = this.moves.filter((m) => m.financial_account === id && m.status === 'posted');
+      const total = posted.reduce((sum, m) => sum + m.cents, 0);
+      return {
+        id,
+        display_name: name,
+        status,
+        balance: {
+          available: usd(total - out),
+          inbound_pending: usd(0),
+          outbound_pending: usd(out),
+        },
+      };
+    };
+    const [kind, id] = path.split('/');
+    if (kind === 'financial_accounts' && id) return show(id);
+    if (kind === 'financial_accounts') {
+      return { data: [...this.accounts.keys()].map(show), next_page_url: null };
+    }
+    if (kind !== 'transactions') return this.objects.get(`/v2/money_management/${path}`);
+    const found = this.moves
+      .filter(
+        (m) =>
+          m.financial_account === query.get('financial_account') &&
+          Date.parse(m.created) >= Date.parse(query.get('created[gte]') ?? ''),
+      )
+      .reverse();
+    const start = Number(query.get('page') ?? 0);
+    const end = start + Math.min(this.pageSize, Number(query.get('limit')));
+    query.set('page', String(end));
+    return {
+      data: found.slice(start, end),
+      next_page_url: end < found.length ? `/v2/money_management/transactions?${query}` : null,
+    };
+  }
+
   private answer(path: string, query: URLSearchParams): unknown {
+    if (path.startsWith('/v2/money_management/')) {
+      return this.treasury(path.replace('/v2/money_management/', ''), query);
+    }
     const found = (id: string | undefined, key: string) =>
       this.page(id ? [{ id, [key]: id }] : [], query);
     if (path === 'balance_transactions') {
