@@ -38,6 +38,9 @@ interface Answer {
   result?: { isError?: boolean; content: { text: string }[] };
 }
 
+/** What a tool said when it refused or failed. Any other error means its answer never arrived. */
+export class ToolError extends Error {}
+
 /** Uses one of the business's tools. */
 export async function callTool(name: string, args: object = {}): Promise<string> {
   const { error, result } = await api<Answer>('mcp', {
@@ -47,7 +50,7 @@ export async function callTool(name: string, args: object = {}): Promise<string>
     params: { name, arguments: args },
   });
   const text = result?.content[0]?.text ?? '';
-  if (error || result?.isError) throw new Error(error?.message ?? text);
+  if (error || result?.isError) throw new ToolError(error?.message ?? text);
   return text;
 }
 

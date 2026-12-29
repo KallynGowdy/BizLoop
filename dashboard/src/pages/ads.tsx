@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { type Column, DataTable } from '@/components/data-table';
 import { Empty, Loading, PageTitle, Problem } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { meQuery, toolQuery } from '@/lib/api';
-import { count, micros } from '@/lib/format';
+import { count, dashed, micros, statusName } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { Drafts } from '@/pages/drafts';
 import { addDays } from '../../../src/ledger/values.ts';
 
 interface AdAccounts {
@@ -29,25 +30,16 @@ interface Campaign {
   };
 }
 
-interface Draft {
-  id: number;
-  summary: string;
-  status: string;
-  created_at: string;
-  created_by: string;
-}
-
 const PERIODS = [7, 30, 90];
-const STATUS: Record<string, string> = { ENABLED: 'On', PAUSED: 'Paused', REMOVED: 'Removed' };
 const COLUMNS: Column<Campaign>[] = [
   { id: 'name', header: 'Campaign', accessorFn: (row) => row.campaign.name },
   {
     id: 'status',
     header: 'Status',
-    accessorFn: (row) => STATUS[row.campaign.status] ?? row.campaign.status,
+    accessorFn: (row) => statusName(row.campaign.status),
     cell: ({ row: { original: row } }) => (
       <Badge variant={row.campaign.status === 'ENABLED' ? 'default' : 'outline'}>
-        {STATUS[row.campaign.status] ?? row.campaign.status}
+        {statusName(row.campaign.status)}
       </Badge>
     ),
   },
@@ -168,46 +160,4 @@ function adAccounts(data: AdAccounts | undefined): { id: string; name: string }[
   }
   if (!found.size) for (const id of data?.direct ?? []) found.set(id, dashed(id));
   return [...found].map(([id, name]) => ({ id, name }));
-}
-
-function dashed(id: string): string {
-  return id.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
-}
-
-function Drafts() {
-  const drafts = useQuery(toolQuery<Draft[]>('list_ad_drafts'));
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Drafts</CardTitle>
-        <CardDescription>
-          Changes that haven't been published. Ask Claude to show, publish or discard one.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {drafts.error ? (
-          <Problem error={drafts.error} />
-        ) : !drafts.data ? (
-          <Loading rows={2} />
-        ) : drafts.data.length ? (
-          <ul className="divide-y">
-            {drafts.data.map((draft) => (
-              <li key={draft.id} className="flex items-center justify-between gap-4 py-3 text-sm">
-                <div>
-                  <div className="font-medium">{draft.summary}</div>
-                  <div className="text-muted-foreground">
-                    Draft {draft.id}, by {draft.created_by} on{' '}
-                    {new Date(draft.created_at).toLocaleDateString()}
-                  </div>
-                </div>
-                {draft.status !== 'draft' && <Badge variant="destructive">{draft.status}</Badge>}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Empty>No drafts</Empty>
-        )}
-      </CardContent>
-    </Card>
-  );
 }

@@ -29,13 +29,25 @@ export function lastMonths(month: string, count: number): string[] {
 }
 
 /** Google Ads counts in millionths of the account's currency. */
-export function micros(value: string | number | undefined, currency: string): string {
+export function micros(value: string | number | undefined, currency: string | undefined): string {
   if (value === undefined) return '–';
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(
-    Number(value) / 1_000_000,
-  );
+  const amount = Number(value) / 1_000_000;
+  // Never guesses a currency.
+  if (!currency) return amount.toFixed(2);
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount);
 }
 
 export function count(value: string | number | undefined): string {
   return Number(value ?? 0).toLocaleString('en-US');
+}
+
+/** A Google Ads account's ID, as Google writes it. */
+export function dashed(id: string): string {
+  return id.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
+}
+
+/** Google's status for a campaign, ad group or ad. */
+export function statusName(status: string | undefined): string {
+  const names: Record<string, string> = { ENABLED: 'On', PAUSED: 'Paused', REMOVED: 'Removed' };
+  return names[status ?? ''] ?? status ?? 'Unknown';
 }

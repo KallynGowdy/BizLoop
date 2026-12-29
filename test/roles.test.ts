@@ -172,6 +172,18 @@ describe('the dashboard', () => {
     for (const name of ['owner', 'accountant', 'marketing', 'reader']) {
       expect(await tools(`${name}@example.com`)).toEqual(await listTools(as(name)));
     }
+    const use = async (name: string, email: string) => {
+      const args = { name, arguments: { draft_id: 1 } };
+      return mcpResult(await send('/app/api/mcp', mcpRequest('tools/call', args), context(email)));
+    };
+    for (const name of ['publish_ad_draft', 'discard_ad_draft']) {
+      for (const email of ['accountant@example.com', 'reader@example.com']) {
+        await expect(use(name, email)).rejects.toThrow('disabled');
+      }
+      const { isError, content } = await use(name, 'marketing@example.com');
+      expect(isError).toBe(true);
+      expect(content[0].text).toContain("There's no draft 1");
+    }
     const me = await send('/app/api/me', {}, context('reader@example.com'));
     expect(await me.json()).toMatchObject({
       business: 'Test business',

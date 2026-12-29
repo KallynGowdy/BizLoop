@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Env } from '../env.ts';
 import { json, READ_ONLY, type Tools, text } from '../mcp.ts';
-import { change } from './changes.ts';
+import { change } from './change-types.ts';
 import { createDraft, discardDraft, listDrafts, publishDraft } from './drafts.ts';
 import { GoogleAds } from './google.ts';
 

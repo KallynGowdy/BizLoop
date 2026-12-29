@@ -4,7 +4,8 @@
  */
 import { logChange } from '../changes.ts';
 import type { Env } from '../env.ts';
-import { type Change, readBefore, toOperations } from './changes.ts';
+import type { Change } from './change-types.ts';
+import { readBefore, toOperations } from './changes.ts';
 import { GoogleAds, GoogleRefusal, type Operation, type Row } from './google.ts';
 
 interface SavedDraft {

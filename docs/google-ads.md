@@ -16,6 +16,8 @@ drafted. New ads start paused. In the business's
 Publishing is a separate tool, so your MCP client can ask you each time. **Don't set
 `publish_ad_draft` to run without asking.**
 
+You can publish a draft from Claude or from the [dashboard](dashboard.md).
+
 It can create and edit responsive search ads, turn ads, ad groups and campaigns on or off, change
 daily budgets, and add keywords. It can read everything.
 
