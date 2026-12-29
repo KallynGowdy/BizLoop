@@ -61,12 +61,32 @@ If you pay a card from a connected bank, both sides of the payment must go to
 `Assets:Clearing:CardPayments`, or it's counted twice. Ask Claude to add a rule for the words
 your bank and card use.
 
-### Bank exports
+### CSV files
 
-Some banks don't send everything to Plaid, such as debit card purchases. For those, open `/app/import` on the Worker's address and upload the bank's CSV export. It
-needs the columns `Date`, `Description`, and `Debit/Credit` or `Amount`, where money coming in is
-positive. Transactions that are already in the ledger aren't added again, so include some days
-that you've already exported.
+You can also add transactions from a file, without Plaid or along with it. Some banks don't send
+everything to Plaid: Bluevine leaves out debit card purchases.
+
+1. Download a CSV file of your transactions from your bank or card.
+2. On the [dashboard](dashboard.md), open **Import**, and choose the account and the file.
+3. Check the dates, the totals and the first few transactions. **Imported transactions can't be deleted**, so
+   make sure it's the right account, and that money coming in isn't shown as going out.
+4. Add them, and choose a category for any that don't have one.
+
+Bluevine's export works as it is. Other files need the columns `Date`, `Description`, and `Amount` or
+`Debit/Credit`, where money coming in is positive. `Debit` and `Credit` can also be two columns. Transactions
+that are already in the ledger aren't added again, so include some days that you've already added.
+
+Each file is kept in R2, under `exports/`.
+
+## Uncategorized transactions
+
+Imports pick an account by your rules. What no rule matches goes to `Income:Uncategorized` or
+`Expenses:Uncategorized`. **Overview** says how many there are, and **Transactions → Only uncategorized** lists
+them. Choose an account for one, or select several and set them all at once. To find ones that belong
+together, search for part of the payee first.
+
+If the same payee keeps coming back, ask Claude to add a rule for it. A rule is only for transactions
+imported from then on.
 
 ## Balances
 

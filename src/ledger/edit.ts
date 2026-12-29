@@ -1,5 +1,5 @@
 /** Changes people make to the ledger. Each is recorded with what was there before. */
-import { logChange } from '../changes.ts';
+import { logChange, logChanges } from '../changes.ts';
 import {
   checkTransaction,
   findTransactions,
@@ -9,6 +9,7 @@ import {
   requireAccounts,
   type Transaction,
 } from './books.ts';
+import { UNCATEGORIZED } from './shared.ts';
 import { sum } from './values.ts';
 
 export async function addTransaction(
@@ -72,7 +73,10 @@ export async function updateTransaction(
   return after;
 }
 
-/** Moves the other side of simple transactions to an account, and marks them reviewed. */
+/**
+ * Gives transactions an account, and marks them reviewed. What moves is whatever is
+ * uncategorized, or else the only other side.
+ */
 export async function categorize(
   db: D1Database,
   who: string,
@@ -82,14 +86,18 @@ export async function categorize(
     db,
     items.map((item) => item.account),
   );
-  const statements = [];
-  for (const { id, account } of items) {
-    const before = await getTransaction(db, id);
-    const others = before.postings
-      .map((posting, position) => ({ ...posting, position }))
-      .filter((posting) => posting.account !== before.source_account);
-    const [other] = others;
-    if (!before.source_account || !other || others.length > 1) {
+  const ids = items.map((item) => item.id);
+  if (new Set(ids).size < ids.length) {
+    throw new Error('Nothing was changed: the same transaction is in there twice');
+  }
+  const found = new Map((await findTransactions(db, { ids })).map((t) => [t.id, t]));
+  const moves = items.map(({ id, account }) => {
+    const before = found.get(id);
+    if (!before) throw new Error(`Nothing was changed: there's no transaction ${id}`);
+    const postings = before.postings.map((posting, position) => ({ ...posting, position }));
+    const unclear = postings.filter((posting) => UNCATEGORIZED.includes(posting.account));
+    const others = postings.filter((posting) => posting.account !== before.source_account);
+    if (!unclear.length && (!before.source_account || others.length !== 1)) {
       throw new Error(
         `Nothing was changed: ${id} has more than one posting that could move. ` +
           'Use update_transaction for it',
@@ -98,15 +106,35 @@ export async function categorize(
     if (account === before.source_account) {
       throw new Error(`Nothing was changed: ${id} was imported from ${account}`);
     }
-    statements.push(
-      db
-        .prepare('UPDATE postings SET account = ? WHERE transaction_id = ? AND position = ?')
-        .bind(account, id, other.position),
-      db.prepare('UPDATE transactions SET needs_review = 0 WHERE id = ?').bind(id),
-      logChange(db, who, 'categorize_transactions', { id, before: other.account, after: account }),
-    );
-  }
-  await db.batch(statements);
+    const moved = unclear.length ? unclear : others;
+    return { id, account, moved, before: [...new Set(moved.map((p) => p.account))].join(', ') };
+  });
+  // One statement for all of them, because D1 limits how many there can be.
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE postings SET account = move.value->>'account' FROM json_each(?) AS move
+         WHERE transaction_id = move.value->>'id' AND position = move.value->>'position'`,
+      )
+      .bind(
+        JSON.stringify(
+          moves.flatMap(({ id, account, moved }) =>
+            moved.map(({ position }) => ({ id, account, position })),
+          ),
+        ),
+      ),
+    db
+      .prepare(
+        'UPDATE transactions SET needs_review = 0 WHERE id IN (SELECT value FROM json_each(?))',
+      )
+      .bind(JSON.stringify(ids)),
+    logChanges(
+      db,
+      who,
+      'categorize_transactions',
+      moves.map(({ id, account, before }) => ({ id, before, after: account })),
+    ),
+  ]);
 }
 
 export async function deleteTransaction(db: D1Database, who: string, id: string): Promise<void> {
@@ -124,7 +152,7 @@ export async function deleteTransaction(db: D1Database, who: string, id: string)
 }
 
 async function getTransaction(db: D1Database, id: string): Promise<Transaction> {
-  const [transaction] = await findTransactions(db, { id });
+  const [transaction] = await findTransactions(db, { ids: [id] });
   if (!transaction) throw new Error(`There's no transaction ${id}`);
   return transaction;
 }

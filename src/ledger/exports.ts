@@ -18,6 +18,9 @@ export interface Row {
   cents: number;
 }
 
+/** A row with an ID, which is the same each time it's uploaded to the same account. */
+type SavedRow = Row & { key: string; account: string };
+
 interface Change {
   key: string;
   date: string;
@@ -27,16 +30,27 @@ interface Change {
 export function parseExport(csv: string): Row[] {
   const [header, ...lines] = parseCsv(csv.replace(/^\uFEFF/, ''));
   const names = (header ?? []).map((name) => name.trim().toLowerCase());
-  const column = (...options: string[]) => names.findIndex((name) => options.includes(name));
-  const [date, description, amount] = [
-    column('date'),
+  // The first of these that the file has.
+  const column = (...options: string[]) =>
+    names.indexOf(options.find((option) => names.includes(option)) ?? '-');
+  const [date, description, amount, debit, credit] = [
+    column('date', 'posting date', 'posted date', 'post date', 'transaction date'),
     column('description'),
     column('debit/credit', 'amount'),
+    column('debit'),
+    column('credit'),
   ];
-  if (date < 0 || description < 0 || amount < 0) {
-    throw new Error('It needs the columns Date, Description, and Debit/Credit or Amount');
+  if (date < 0 || description < 0 || (amount < 0 && (debit < 0 || credit < 0))) {
+    throw new Error(
+      'It needs the columns Date, Description, and Debit/Credit or Amount. ' +
+        'Debit and Credit can also be two columns',
+    );
   }
-  return lines
+  const cents = (fields: string[]) =>
+    amount >= 0
+      ? parseAmount(fields[amount])
+      : parseEither(fields[debit]?.trim(), fields[credit]?.trim());
+  const rows = lines
     .map((fields, index) => ({ fields, number: index + 2 }))
     .filter(({ fields }) => fields.some((field) => field.trim()))
     .map(({ fields, number }) => {
@@ -44,12 +58,25 @@ export function parseExport(csv: string): Row[] {
         return {
           date: parseDate((fields[date] ?? '').trim()),
           description: (fields[description] ?? '').split(/\s+/).filter(Boolean).join(' '),
-          cents: parseCents((fields[amount] ?? '').replace(/[$,\s]/g, '')),
+          cents: cents(fields),
         };
       } catch {
         throw new Error(`Row ${number} can't be read`);
       }
     });
+  if (!rows.length) throw new Error('It has no transactions');
+  return rows;
+}
+
+function parseAmount(text = ''): number {
+  return parseCents(text.replace(/[$,\s]/g, ''));
+}
+
+/** For banks with a column each for money going out and coming in. Some write 0 in the other. */
+function parseEither(debit: string | undefined, credit: string | undefined): number {
+  const [out, into] = [debit, credit].map((text) => (text ? Math.abs(parseAmount(text)) : 0));
+  if ((!debit && !credit) || (out && into)) throw new Error('Not one amount');
+  return into || 0 - (out ?? 0);
 }
 
 function parseDate(text: string): string {
@@ -81,12 +108,7 @@ function parseCsv(text: string): string[][] {
   return rows;
 }
 
-/** Statements that remember an export's rows. One that's in several exports counts once. */
-export async function saveRows(
-  db: D1Database,
-  account: string,
-  rows: Row[],
-): Promise<D1PreparedStatement[]> {
+export async function identify(db: D1Database, account: string, rows: Row[]): Promise<SavedRow[]> {
   const key = await db
     .prepare('SELECT export_key FROM accounts WHERE name = ?')
     .bind(account)
@@ -100,13 +122,18 @@ export async function saveRows(
     const text = JSON.stringify([key, row.date, row.description, row.cents]);
     const number = seen.get(text) ?? 0;
     seen.set(text, number + 1);
-    saved.push({ ...row, account, import_id: `export:${await hash(`${text}#${number}`)}` });
+    saved.push({ ...row, account, key: `export:${await hash(`${text}#${number}`)}` });
   }
-  return chunks(saved, 1000).map((group) =>
+  return saved;
+}
+
+/** Statements that remember an export's rows. One that's in several exports counts once. */
+export function saveRows(db: D1Database, rows: SavedRow[]): D1PreparedStatement[] {
+  return chunks(rows, 1000).map((group) =>
     db
       .prepare(
         `INSERT OR IGNORE INTO export_rows (import_id, account, date, description, cents)
-         SELECT value->>'import_id', value->>'account', value->>'date', value->>'description',
+         SELECT value->>'key', value->>'account', value->>'date', value->>'description',
            value->>'cents' FROM json_each(?)`,
       )
       .bind(JSON.stringify(group)),
@@ -128,20 +155,7 @@ export async function importExports(db: D1Database, startDate: string): Promise<
     .all<{ account: string }>();
   let added = 0;
   for (const { account } of accounts) {
-    const { results: rows } = await db
-      .prepare(
-        `SELECT import_id AS key, date, description, cents FROM export_rows r
-         WHERE account = ? AND date >= ?
-           AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.import_id = r.import_id)
-         ORDER BY date, import_id`,
-      )
-      .bind(account, startDate)
-      .all<Row & { key: string }>();
-    // Every missing row competes for a match, not only new ones. Otherwise two rows from
-    // different exports could both match one transaction.
-    const others = (await changes(db, account)).filter((c) => !c.key.startsWith('export:'));
-    const known = pair(rows, others);
-    const missing = rows.filter((row) => !known.has(row.key));
+    const missing = await findMissing(db, account, startDate);
     const transactions = missing.map((row) =>
       bankTransaction(rules, {
         import_id: row.key,
@@ -156,6 +170,32 @@ export async function importExports(db: D1Database, startDate: string): Promise<
     added += transactions.length;
   }
   return added;
+}
+
+/** An account's export rows that aren't in the ledger, counting `given` as if it were saved. */
+export async function findMissing(
+  db: D1Database,
+  account: string,
+  startDate: string,
+  given: SavedRow[] = [],
+): Promise<(Row & { key: string })[]> {
+  const { results: saved } = await db
+    .prepare(
+      `SELECT import_id AS key, date, description, cents,
+         EXISTS (SELECT 1 FROM transactions t WHERE t.import_id = r.import_id) AS added
+       FROM export_rows r WHERE account = ?`,
+    )
+    .bind(account)
+    .all<Row & { key: string; added: number }>();
+  const keys = new Set(saved.map((row) => row.key));
+  const rows = [...saved.filter((row) => !row.added), ...given.filter((row) => !keys.has(row.key))]
+    .filter((row) => row.date >= startDate)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+  // Every missing row competes for a match, not only new ones. Otherwise two rows from
+  // different exports could both match one transaction.
+  const others = (await changes(db, account)).filter((c) => !c.key.startsWith('export:'));
+  const known = pair(rows, others);
+  return rows.filter((row) => !known.has(row.key));
 }
 
 /**

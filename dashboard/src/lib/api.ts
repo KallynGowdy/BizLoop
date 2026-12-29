@@ -20,11 +20,16 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     redirect: 'manual',
     ...(body !== undefined && {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-      },
-      body: JSON.stringify(body),
+      // The browser sets the type of a form itself.
+      ...(body instanceof FormData
+        ? { body }
+        : {
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json, text/event-stream',
+            },
+            body: JSON.stringify(body),
+          }),
     }),
   });
   if (response.type === 'opaqueredirect' || response.status === 401) throw new SignedOut();
@@ -69,7 +74,7 @@ export const meQuery = queryOptions({
 });
 
 export interface LedgerStatus {
-  transactions: { total: number; to_review: number };
+  transactions: { total: number; to_review: number; uncategorized: number };
   attention: { id: number; message: string }[];
   balances: { account: string; matches: boolean | null; difference: string | null }[];
   last_import: {

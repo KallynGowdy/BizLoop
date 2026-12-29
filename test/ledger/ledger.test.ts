@@ -94,6 +94,56 @@ describe('editing', () => {
     expect(entry.needs_review).toBe(false);
   });
 
+  it("moves only what's uncategorized, whatever else is in a transaction", async () => {
+    const sale = bankTransaction([], {
+      import_id: 'stripe:1',
+      date: '2026-08-31',
+      cents: 970,
+      payee: 'Stripe',
+      narration: 'Charge',
+      account: 'Assets:Stripe',
+    });
+    sale.postings[1] = { account: 'Income:Uncategorized', cents: -1000 };
+    sale.postings.push({ account: 'Expenses:StripeFees', cents: 30 });
+    await env.DB.batch(insertTransactions(env.DB, [sale]));
+    const { id } = await only();
+    const set = (account: string) =>
+      callTool('categorize_transactions', { items: [{ id, account }] });
+    await set('Income:Sales');
+    expect(amounts(await only())).toEqual([
+      'Assets:Stripe 9.70',
+      'Income:Sales -10.00',
+      'Expenses:StripeFees 0.30',
+    ]);
+    // Now nothing says which side to move.
+    await expect(set('Income:Refunds')).rejects.toThrow('more than one posting');
+  });
+
+  it('categorizes many at once, also ones added by hand', async () => {
+    const ids: string[] = [];
+    for (let day = 10; day < 13; day++) {
+      ids.push((await add(`2026-08-${day}`, 'Expenses:Uncategorized', '1.00')).id);
+    }
+    const count = async () => JSON.parse(await callTool('ledger_status')).transactions;
+    expect(await count()).toMatchObject({ total: 3, uncategorized: 3 });
+    const items = ids.map((id) => ({ id, account: 'Expenses:Hosting' }));
+    await expect(
+      callTool('categorize_transactions', { items: [...items, items[0]] }),
+    ).rejects.toThrow('in there twice');
+    await callTool('categorize_transactions', { items: items.slice(0, 2) });
+    expect(await count()).toMatchObject({ total: 3, uncategorized: 1 });
+    const { changes: history } = JSON.parse(
+      await callTool('list_changes', { action: 'categorize_transactions' }),
+    );
+    expect(history.map((change: { details: object }) => change.details)).toEqual(
+      [ids[1], ids[0]].map((id) => ({
+        id,
+        before: 'Expenses:Uncategorized',
+        after: 'Expenses:Hosting',
+      })),
+    );
+  });
+
   it('splits an imported transaction, but keeps what the bank said', async () => {
     const { id, import_id } = await imported();
     const split = (bank: string) =>
@@ -146,16 +196,17 @@ it('finds transactions by account, text and review', async () => {
   expect(await find({ account: 'Expenses:Host' })).toBe(0);
   expect(await find({ from: '2026-09-01', to: '2026-09-30' })).toBe(1);
   expect(await find({ needs_review: true })).toBe(1);
+  expect(await find({ uncategorized: true })).toBe(1);
+  expect(await find({ uncategorized: false })).toBe(2);
   expect(await find({ text: 'INC' })).toBe(1);
   expect(JSON.parse(await callTool('list_transactions', { limit: 1 })).more).toBe(true);
 });
 
 it('says which business it is for', async () => {
   expect(JSON.parse(await callTool('ledger_status')).business).toBe('Test business');
-  const other = { BUSINESS: '<Other> & "Sons"' };
-  expect(await (await send('/app/import', {}, context(), other)).text()).toContain(
-    'Add a bank export to &#60;Other&#62; &#38; &#34;Sons&#34;',
-  );
+  const settings = { BUSINESS: 'Other business' };
+  const me = await send('/app/api/me', {}, context(), settings);
+  expect(await me.json()).toMatchObject({ business: 'Other business' });
 });
 
 it("leaves other areas' changes out of its history", async () => {

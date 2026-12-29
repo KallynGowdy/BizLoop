@@ -133,7 +133,7 @@ describe('pages', () => {
       '/app',
       '/app/',
       '/app/authorize',
-      '/app/import',
+      '/app/api/import',
       '/app/ledger.beancount',
     ]) {
       expect((await send(path, {}, context(null))).status).toBe(403);
@@ -145,7 +145,7 @@ describe('pages', () => {
       '/app/api/mcp',
       '/app/api/apps/disconnect',
       '/app/authorize',
-      '/app/import',
+      '/app/api/import',
     ]) {
       const headers = { Origin: 'https://evil.example' };
       expect((await send(path, { method: 'POST', headers })).status).toBe(403);
@@ -160,12 +160,16 @@ describe('pages', () => {
 
   it('follow the role', async () => {
     for (const email of ['marketing@example.com', 'reader@example.com']) {
-      for (const method of ['GET', 'POST']) {
-        expect((await send('/app/import', { method }, context(email))).status).toBe(403);
-      }
+      const response = await send('/app/api/import', { method: 'POST' }, context(email));
+      expect(response.status).toBe(403);
       expect((await send('/app/ledger.beancount', {}, context(email))).status).toBe(200);
     }
-    expect((await send('/app/import', {}, context('accountant@example.com'))).status).toBe(200);
+    // It gets as far as reading the file, and there isn't one.
+    const accountant = context('accountant@example.com');
+    const body = new FormData();
+    const headers = { 'Content-Length': '1' };
+    const response = await send('/app/api/import', { method: 'POST', body, headers }, accountant);
+    expect(await response.text()).toBe('Choose an account and a file');
   });
 });
 

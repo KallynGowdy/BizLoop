@@ -11,7 +11,28 @@ export function logChange(
   details: unknown,
   area: Area = 'ledger',
 ): D1PreparedStatement {
+  return logChanges(db, who, action, [details], area);
+}
+
+/** Records several changes of the same kind in one statement. */
+export function logChanges(
+  db: D1Database,
+  who: string,
+  action: string,
+  details: unknown[],
+  area: Area = 'ledger',
+): D1PreparedStatement {
   return db
-    .prepare('INSERT INTO changes (at, who, action, details, area) VALUES (?, ?, ?, ?, ?)')
-    .bind(new Date().toISOString(), who, action, JSON.stringify(details), area);
+    .prepare(
+      `INSERT INTO changes (at, who, action, details, area)
+       SELECT ?, ?, ?, value, ? FROM json_each(?) ORDER BY key`,
+    )
+    .bind(
+      new Date().toISOString(),
+      who,
+      action,
+      area,
+      // Each is saved as text, exactly as it's written here.
+      JSON.stringify(details.map((item) => JSON.stringify(item))),
+    );
 }

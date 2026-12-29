@@ -15,6 +15,7 @@ import { meQuery } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Ads } from '@/pages/ads';
 import { Apps } from '@/pages/apps';
+import { Import } from '@/pages/import';
 import { Overview } from '@/pages/overview';
 import { type Filters, Transactions } from '@/pages/transactions';
 import { isDate } from '../../src/ledger/values.ts';
@@ -33,7 +34,7 @@ const routes = root.addChildren([
     path: '/transactions',
     // Anyone can type an address, so what isn't valid is left out.
     validateSearch: (search: Record<string, unknown>): Filters => {
-      const { from, to, account, text, review } = search;
+      const { from, to, account, text, review, uncategorized } = search;
       return {
         ...(typeof from === 'string' && isDate(from) && { from }),
         ...(typeof to === 'string' && isDate(to) && { to }),
@@ -42,10 +43,12 @@ const routes = root.addChildren([
         ...((typeof text === 'string' || typeof text === 'number') &&
           text !== '' && { text: String(text) }),
         ...(review === true && { review }),
+        ...(uncategorized === true && { uncategorized }),
       };
     },
     component: Transactions,
   }),
+  createRoute({ getParentRoute: () => root, path: '/import', component: Import }),
   createRoute({ getParentRoute: () => root, path: '/ads', component: Ads }),
   createRoute({ getParentRoute: () => root, path: '/apps', component: Apps }),
 ]);
@@ -78,6 +81,11 @@ function Layout() {
                 <Link to="/transactions" activeOptions={{ includeSearch: false }} className={link}>
                   Transactions
                 </Link>
+                {access.ledger === 'write' && (
+                  <Link to="/import" className={link}>
+                    Import
+                  </Link>
+                )}
               </>
             )}
             {access['google-ads'] !== 'none' && (
@@ -99,11 +107,6 @@ function Layout() {
       </main>
       {access.ledger !== 'none' && (
         <footer className="mx-auto flex max-w-6xl gap-4 px-4 pb-8 text-sm text-muted-foreground">
-          {access.ledger === 'write' && (
-            <a href="/app/import" className="underline underline-offset-4">
-              Add a bank export
-            </a>
-          )}
           <a href="/app/ledger.beancount" className="underline underline-offset-4">
             Download the ledger
           </a>

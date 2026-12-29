@@ -1,8 +1,10 @@
 /** Serves the web dashboard, which is built from `dashboard/`, and what it asks for. */
 import files from '../dist/dashboard.json';
+import { refuse } from './access.ts';
 import { connectedApps, disconnectApp } from './connect.ts';
 import type { Me } from './dashboard-types.ts';
 import type { Env } from './env.ts';
+import { upload } from './ledger/upload.ts';
 import { localDate } from './ledger/values.ts';
 import { serveMcp } from './mcp.ts';
 import type { Person } from './roles.ts';
@@ -52,6 +54,11 @@ export async function dashboardApi(request: Request, env: Env, person: Person): 
     // The same tools as an app gets, with everything that the person's role allows.
     case 'POST mcp':
       return serveMcp(request, env, person, person.access);
+    case 'POST import':
+      if (person.access.ledger !== 'write') {
+        return refuse(`Your role (${person.role}) can't change the ledger`);
+      }
+      return upload(request, env, person.email);
     case 'GET apps':
       return Response.json(await connectedApps(request, env, person), {
         headers: { 'Cache-Control': 'no-store' },

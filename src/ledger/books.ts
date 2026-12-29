@@ -1,4 +1,5 @@
 /** Reads and writes the ledger. Every transaction it saves balances. */
+import { UNCATEGORIZED, UNCATEGORIZED_EXPENSES, UNCATEGORIZED_INCOME } from './shared.ts';
 import { isDate, sum } from './values.ts';
 
 export const STRIPE = 'Assets:Stripe';
@@ -9,8 +10,7 @@ export const REFUNDS = 'Income:Refunds';
 export const STRIPE_FEES = 'Expenses:StripeFees';
 export const OWNER_PUT_IN = 'Equity:OwnerContributions';
 export const OWNER_TOOK_OUT = 'Equity:OwnerDraws';
-export const UNCATEGORIZED_INCOME = 'Income:Uncategorized';
-export const UNCATEGORIZED_EXPENSES = 'Expenses:Uncategorized';
+export { UNCATEGORIZED_EXPENSES, UNCATEGORIZED_INCOME };
 
 /** Accounts that the code names, so they always have to exist and be open. */
 export const IMPORTER_ACCOUNTS: ReadonlySet<string> = new Set([
@@ -50,12 +50,14 @@ export interface Transaction extends NewTransaction {
 }
 
 export interface Filter {
-  id?: string | undefined;
+  ids?: string[] | undefined;
   from?: string | undefined;
   to?: string | undefined;
   account?: string | undefined;
   text?: string | undefined;
   needs_review?: boolean | undefined;
+  /** Only ones with money in an Uncategorized account, or only ones without. */
+  uncategorized?: boolean | undefined;
   limit?: number | undefined;
 }
 
@@ -113,7 +115,9 @@ export async function findTransactions(db: D1Database, filter: Filter): Promise<
     conditions.push(condition);
     values.push(...given);
   };
-  if (filter.id !== undefined) add('t.id = ?', filter.id);
+  if (filter.ids !== undefined) {
+    add('t.id IN (SELECT value FROM json_each(?))', JSON.stringify(filter.ids));
+  }
   if (filter.from !== undefined) add('t.date >= ?', filter.from);
   if (filter.to !== undefined) add('t.date <= ?', filter.to);
   if (filter.needs_review !== undefined) add('t.needs_review = ?', Number(filter.needs_review));
@@ -124,6 +128,13 @@ export async function findTransactions(db: D1Database, filter: Filter): Promise<
       filter.account,
       filter.account.length + 1,
       `${filter.account}:`,
+    );
+  }
+  if (filter.uncategorized !== undefined) {
+    add(
+      `${filter.uncategorized ? '' : 'NOT '}EXISTS (SELECT 1 FROM postings p
+         WHERE p.transaction_id = t.id AND p.account IN (SELECT value FROM json_each(?)))`,
+      JSON.stringify(UNCATEGORIZED),
     );
   }
   if (filter.text !== undefined) {

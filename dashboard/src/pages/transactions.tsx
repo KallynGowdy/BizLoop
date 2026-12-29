@@ -21,6 +21,7 @@ import {
 import { type Account, callTool, meQuery, type Transaction, toolQuery } from '@/lib/api';
 import { dollars, label } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { UNCATEGORIZED } from '../../../src/ledger/shared.ts';
 import { money, parseCents } from '../../../src/ledger/values.ts';
 
 /** The filters, which are part of the address so that a view can be saved or sent. */
@@ -30,6 +31,7 @@ export interface Filters {
   account?: string;
   text?: string;
   review?: boolean;
+  uncategorized?: boolean;
 }
 
 const route = getRouteApi('/transactions');
@@ -38,9 +40,9 @@ const NONE: Account[] = [];
 
 export function Transactions() {
   const { access } = useSuspenseQuery(meQuery).data;
-  const { review, ...filters } = route.useSearch();
+  const { review, uncategorized, ...filters } = route.useSearch();
   const navigate = useNavigate();
-  const key = JSON.stringify([filters, review]);
+  const key = JSON.stringify([filters, review, uncategorized]);
   const [shown, setShown] = useState({ key, limit: 50 });
   const limit = shown.key === key ? shown.limit : 50;
   const accounts = useQuery(toolQuery<Account[]>('list_accounts')).data ?? NONE;
@@ -48,19 +50,32 @@ export function Transactions() {
     ...toolQuery<{ transactions: Transaction[]; more: boolean }>('list_transactions', {
       ...filters,
       ...(review && { needs_review: true }),
+      ...(uncategorized && { uncategorized }),
       limit,
     }),
     // Keeps the table still while a filter changes.
     placeholderData: keepPreviousData,
   });
   const change = (changed: Filters) => {
-    const all = Object.entries({ ...filters, review, ...changed });
+    const all = Object.entries({ ...filters, review, uncategorized, ...changed });
     const search: Filters = Object.fromEntries(all.filter(([, value]) => value));
     return navigate({ to: '/transactions', search, replace: true });
   };
 
   const canChange = access.ledger === 'write';
-  const columns = useMemo(() => makeColumns(accounts, canChange), [accounts, canChange]);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const canPick = canChange && Boolean(uncategorized);
+  // Only what can be seen counts, so nothing hidden by a filter is ever changed.
+  const rows = found.data?.transactions ?? [];
+  const chosen =
+    canPick && !found.isPlaceholderData ? rows.filter((row) => picked.has(row.id)) : [];
+  const columns = useMemo(
+    () => [
+      ...(canPick ? [pickColumn(picked, setPicked)] : []),
+      ...makeColumns(accounts, canChange),
+    ],
+    [accounts, canChange, canPick, picked],
+  );
   return (
     <div className="space-y-6">
       <PageTitle about="Newest first. Money coming in is positive.">Transactions</PageTitle>
@@ -91,6 +106,13 @@ export function Transactions() {
           <Search value={filters.text ?? ''} onChange={(text) => change({ text })} />
         </Labeled>
         <Button
+          variant={uncategorized ? 'default' : 'outline'}
+          aria-pressed={Boolean(uncategorized)}
+          onClick={() => change({ uncategorized: !uncategorized })}
+        >
+          Only uncategorized
+        </Button>
+        <Button
           variant={review ? 'default' : 'outline'}
           aria-pressed={Boolean(review)}
           onClick={() => change({ review: !review })}
@@ -98,6 +120,14 @@ export function Transactions() {
           Only to review
         </Button>
       </div>
+      {canPick && rows.length > 0 && (
+        <FixMany
+          chosen={chosen}
+          shown={rows.length}
+          accounts={accounts}
+          onPickAll={(all) => setPicked(new Set(all ? rows.map((row) => row.id) : []))}
+        />
+      )}
       <Card className="py-2">
         <CardContent className={cn('px-4', found.isPlaceholderData && 'opacity-60')}>
           {found.error ? (
@@ -112,7 +142,7 @@ export function Transactions() {
               rowId={(row) => row.id}
             />
           ) : (
-            <Empty>{review ? 'Nothing to review' : 'No transactions match'}</Empty>
+            <Empty>{nothing({ ...filters, review, uncategorized })}</Empty>
           )}
         </CardContent>
       </Card>
@@ -127,6 +157,98 @@ export function Transactions() {
           </p>
         ))}
     </div>
+  );
+}
+
+function nothing({
+  review,
+  uncategorized,
+  ...filters
+}: { [Key in keyof Filters]: Filters[Key] | undefined }) {
+  if (Object.values(filters).some(Boolean)) return 'No transactions match';
+  if (uncategorized) return 'Everything has a category';
+  return review ? 'Nothing to review' : 'No transactions yet';
+}
+
+function isUncategorized({ postings }: Transaction): boolean {
+  return postings.some((posting) => UNCATEGORIZED.includes(posting.account));
+}
+
+function pickColumn(
+  picked: ReadonlySet<string>,
+  setPicked: (picked: ReadonlySet<string>) => void,
+): Column<Transaction> {
+  return {
+    id: 'pick',
+    header: () => <span className="sr-only">Select</span>,
+    enableSorting: false,
+    cell: ({ row: { original: row } }) => (
+      <input
+        type="checkbox"
+        className="size-4 accent-primary"
+        aria-label={`Select ${row.payee || row.description}, ${row.date}`}
+        checked={picked.has(row.id)}
+        onChange={(event) => {
+          const next = new Set(picked);
+          if (event.target.checked) next.add(row.id);
+          else next.delete(row.id);
+          setPicked(next);
+        }}
+      />
+    ),
+  };
+}
+
+/** Gives several transactions the same account. */
+function FixMany({
+  chosen,
+  shown,
+  accounts,
+  onPickAll,
+}: {
+  chosen: Transaction[];
+  shown: number;
+  accounts: Account[];
+  onPickAll: (all: boolean) => void;
+}) {
+  const [account, setAccount] = useState('');
+  const queries = useQueryClient();
+  const save = useMutation({
+    mutationFn: () =>
+      callTool('categorize_transactions', { items: chosen.map(({ id }) => ({ id, account })) }),
+    onSuccess: () => {
+      onPickAll(false);
+      return queries.invalidateQueries({ queryKey: ['tool'] });
+    },
+  });
+  const all = chosen.length === shown;
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <Button type="button" variant="outline" size="sm" onClick={() => onPickAll(!all)}>
+          {all ? 'Select none' : `Select all ${shown} shown`}
+        </Button>
+        <span>{chosen.length} selected</span>
+        <AccountSelect
+          accounts={accounts.filter((item) => !UNCATEGORIZED.includes(item.name))}
+          value={account}
+          onChange={setAccount}
+          prompt="Choose an account"
+          name="Account for the selected transactions"
+          small
+        />
+        <Button type="submit" size="sm" disabled={!chosen.length || !account || save.isPending}>
+          {save.isPending ? 'Saving' : 'Set account'}
+        </Button>
+      </div>
+      {save.error && <Problem error={save.error} />}
+    </form>
   );
 }
 
@@ -160,7 +282,10 @@ function makeColumns(accounts: Account[], canChange: boolean): Column<Transactio
       header: 'Account',
       enableSorting: false,
       cell: ({ row: { original: row } }) => {
-        if (row.needs_review && canChange && row.postings.length === 2) {
+        if (
+          canChange &&
+          (isUncategorized(row) || (row.needs_review && row.postings.length === 2))
+        ) {
           return <Review key={row.id} transaction={row} accounts={accounts} />;
         }
         return (
@@ -202,9 +327,12 @@ function makeColumns(accounts: Account[], canChange: boolean): Column<Transactio
 /** Confirms the account an import guessed, or picks another. */
 function Review({ transaction, accounts }: { transaction: Transaction; accounts: Account[] }) {
   const { main, others } = sides(transaction);
-  const [account, setAccount] = useState(others[0]?.account ?? '');
+  const [moved, rest] = [true, false].map((unclear) =>
+    others.filter((posting) => UNCATEGORIZED.includes(posting.account) === unclear),
+  ) as [typeof others, typeof others];
+  const [account, setAccount] = useState((moved[0] ?? others[0])?.account ?? '');
   // It has to go somewhere before it counts as reviewed.
-  const unclear = account.endsWith(':Uncategorized');
+  const unclear = UNCATEGORIZED.includes(account);
   const queries = useQueryClient();
   const save = useMutation({
     mutationFn: () =>
@@ -231,6 +359,14 @@ function Review({ transaction, accounts }: { transaction: Transaction; accounts:
           {save.isPending ? 'Saving' : 'Confirm'}
         </Button>
       </form>
+      {moved.length > 0 && rest.length > 0 && (
+        <div className="max-w-80 text-xs whitespace-normal text-muted-foreground">
+          Besides{' '}
+          {rest
+            .map(({ account: name, amount }) => `${label(name)} ${money(0 - parseCents(amount))}`)
+            .join(', ')}
+        </div>
+      )}
       {transaction.review && (
         <div className="max-w-80 text-xs whitespace-normal text-muted-foreground">
           {transaction.review}
@@ -250,6 +386,7 @@ function AccountSelect({
   value,
   onChange,
   empty,
+  prompt,
   name,
   small,
 }: {
@@ -257,6 +394,8 @@ function AccountSelect({
   value: string;
   onChange: (account: string) => void;
   empty?: string;
+  /** Shown until something is chosen. */
+  prompt?: string;
   name?: string;
   small?: boolean;
 }) {
@@ -271,6 +410,11 @@ function AccountSelect({
       onChange={(event) => onChange(event.target.value)}
     >
       {empty && <NativeSelectOption value="">{empty}</NativeSelectOption>}
+      {prompt && (
+        <NativeSelectOption value="" disabled>
+          {prompt}
+        </NativeSelectOption>
+      )}
       {KINDS.map((kind) => (
         <NativeSelectOptGroup key={kind} label={kind}>
           {open

@@ -118,14 +118,16 @@ async function upload(
   rows: string[],
   header = 'Date,Description,Debit/Credit',
   account = CHECKING,
+  save = true,
 ) {
   const form = new FormData();
+  if (save) form.set('save', 'yes');
   form.set('account', account);
   form.set('file', new File([[header, ...rows].join('\r\n')], 'bank export.csv'));
   // A real upload has a length, which Request leaves out here.
   const encoded = new Response(form);
   const body = await encoded.arrayBuffer();
-  const response = await send('/app/import', {
+  const response = await send('/app/api/import', {
     method: 'POST',
     body,
     headers: {
@@ -134,7 +136,9 @@ async function upload(
       Origin: 'https://bizloop.example.com',
     },
   });
-  return { status: response.status, page: await response.text() };
+  const text = await response.text();
+  const answer = response.ok ? JSON.parse(text) : { error: text };
+  return { status: response.status, ...answer };
 }
 
 it('connects a bank, and imports it once its accounts are chosen', async () => {
@@ -233,7 +237,7 @@ it('accepts a balance with or without pending transactions', async () => {
 it('still imports the rest when a bank fails, and says why', async () => {
   await connect();
   plaid.errors = ['ITEM_LOGIN_REQUIRED'];
-  expect((await upload(['2026-12-10,Coffee,-4.50'])).page).toContain('added 1');
+  expect((await upload(['2026-12-10,Coffee,-4.50'])).added).toBe(1);
   const results = await runImport(env);
   expect(results.map((result) => [result.source, Boolean(result.error)])).toEqual([
     ['stripe', false],
@@ -260,8 +264,8 @@ it('adds only the export rows that Plaid left out', async () => {
     '2026-12-11,"Coffee, ""large""",-4.50',
     '2026-12-12,Transfer,"$1,250.00"',
   ];
-  expect((await upload(rows)).page).toContain('Read 4 rows and added 3');
-  expect((await upload(rows)).page).toContain('added 0');
+  expect((await upload(rows)).added).toBe(3);
+  expect((await upload(rows)).added).toBe(0);
   const entries = await ledger();
   expect(entries).toHaveLength(4);
   expect(entries[1]?.narration).toBe('Coffee, "large"');
@@ -274,7 +278,7 @@ it('lets one transaction match only one row, even from different exports', async
   plaid.add('t1', 5, { date: '2026-12-10' });
   await run();
   await upload(['2026-12-10,Lunch,-5.00']);
-  expect((await upload(['2026-12-11,Another lunch,-5.00'])).page).toContain('added 1');
+  expect((await upload(['2026-12-11,Another lunch,-5.00'])).added).toBe(1);
   expect(await ledger()).toHaveLength(2);
 });
 
@@ -292,14 +296,75 @@ it('leaves out a Plaid transaction that an export already added, once', async ()
 it('explains an export it cannot read', async () => {
   const bad = await upload(['2026-12-10,Coffee,-4.50', '2026-12-10,<b>Tea</b>,4.555']);
   expect(bad.status).toBe(400);
-  expect(bad.page).toContain('Row 3 can&#39;t be read');
-  expect((await upload(['x'], 'Something')).page).toContain('It needs the columns');
+  expect(bad.error).toBe("Row 3 can't be read");
+  expect((await upload(['x'], 'Something')).error).toContain('It needs the columns');
   expect(await ledger()).toEqual([]);
 });
 
 it('reads US dates and an Amount column', async () => {
   await upload(['12/9/2026,Coffee,-4.50'], 'Date,Description,Amount');
   expect((await only()).date).toBe('2026-12-09');
+});
+
+it("reads Bluevine's own export", async () => {
+  const header = 'Date,Description,Debit/Credit,Balance,Name,Additional information';
+  const rows = [
+    '2026-12-03,"GOOGLE *ADS123,  EXAMPLE, CA",-27.33,"1,472.67",,',
+    '2026-12-05,TRANSFER,"1,000.00","2,472.67",,',
+  ];
+  expect((await upload(rows, header)).added).toBe(2);
+  expect((await ledger()).map((entry) => [entry.narration, ...amounts(entry)])).toEqual([
+    ['GOOGLE *ADS123, EXAMPLE, CA', `${CHECKING} -27.33`, 'Expenses:Advertising 27.33'],
+    ['TRANSFER', `${CHECKING} 1000.00`, 'Income:Uncategorized -1000.00'],
+  ]);
+});
+
+it('reads a column each for money going out and coming in', async () => {
+  const header = 'Transaction Date,Posting Date,Description,Debit,Credit';
+  const read = async (...rows: string[]) => upload(rows, header);
+  await read('12/8/2026,12/9/2026,Coffee,4.50,', '12/8/2026,12/10/2026,Refund,0.00,"1,000.00"');
+  expect((await ledger()).map((entry) => [entry.date, amounts(entry)[0]])).toEqual([
+    ['2026-12-09', `${CHECKING} -4.50`],
+    ['2026-12-10', `${CHECKING} 1000.00`],
+  ]);
+  for (const amounts of ['1.00,1.00', ',']) {
+    expect((await read(`12/8/2026,12/9/2026,Odd,${amounts}`)).error).toBe("Row 2 can't be read");
+  }
+});
+
+it('says what an export would add, without adding it', async () => {
+  await connect();
+  plaid.add('t1', 12.34, { date: '2026-12-10' });
+  await run();
+  const check = (rows: string[], account = CHECKING) =>
+    upload(rows, undefined, account, false) as Promise<Record<string, unknown>>;
+  const rows = [
+    '2026-12-12,Transfer,"$1,250.00"',
+    '2026-12-11,ACME PURCHASE,-12.34',
+    '2026-12-11,Coffee,-4.50',
+    '2025-12-31,Too early,-1.00',
+  ];
+  expect(await check(rows)).toMatchObject({
+    rows: 4,
+    from: '2025-12-31',
+    to: '2026-12-12',
+    money_in: '1250.00',
+    money_out: '-17.84',
+    new: 2,
+    known: 1,
+    too_early: 1,
+    examples: [
+      { date: '2026-12-11', description: 'Coffee', amount: '-4.50' },
+      { date: '2026-12-12', description: 'Transfer', amount: '1250.00' },
+    ],
+  });
+  expect(await ledger()).toHaveLength(1);
+  expect((await env.FILES.list({ prefix: 'exports/' })).objects).toEqual([]);
+
+  expect((await upload(rows)).added).toBe(2);
+  expect(await check([...rows, '2026-12-11,Coffee,-4.50'])).toMatchObject({ new: 1, known: 3 });
+  expect((await check([])).error).toBe('It has no transactions');
+  expect((await check(rows, 'Expenses:Hosting')).error).toContain('Choose a bank or card');
 });
 
 it('keeps importing a renamed account, without adding anything twice', async () => {
@@ -312,8 +377,8 @@ it('keeps importing a renamed account, without adding anything twice', async () 
   // The old name is free again, and is a different account.
   await callTool('open_account', { account: CHECKING, tax_category: null });
 
-  expect((await upload(['2026-12-10,Lunch,-4.00'], undefined, renamed)).page).toContain('added 0');
-  expect((await upload(['2026-12-10,Lunch,-4.00'])).page).toContain('added 1');
+  expect((await upload(['2026-12-10,Lunch,-4.00'], undefined, renamed)).added).toBe(0);
+  expect((await upload(['2026-12-10,Lunch,-4.00'])).added).toBe(1);
   plaid.add('t2', 6, { date: '2026-12-11' });
   await run();
   const sources = (await ledger()).map((entry) => entry.source_account);

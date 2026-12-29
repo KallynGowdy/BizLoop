@@ -11,6 +11,7 @@ import { backUp, type ImportResult, runImport } from './import.ts';
 import { checkBalances, plaidIsSetUp } from './plaid.ts';
 import { monthlyReport, taxReport } from './reports.ts';
 import { loadRules } from './rules.ts';
+import { UNCATEGORIZED } from './shared.ts';
 import { summarize } from './summary.ts';
 import { decimal, isDate, parseCents } from './values.ts';
 
@@ -21,8 +22,11 @@ postings of a transaction add up to 0.
 
 Imports add transactions by themselves. Ones that need review have a guess, or an \
 Uncategorized account. Find them with list_transactions, work out the account from the payee, \
-and ask the person about any you aren't sure of. If the same payee keeps coming back, offer to \
+and ask the person about any you aren't sure of. People can also do this in the dashboard. If the same payee keeps coming back, offer to \
 add a rule.
+
+If someone has a CSV file from a bank, give them the bank_export_uploads link from \
+ledger_status. It leaves out what's already there. Never add its rows by hand.
 
 For totals, use summarize or a report. Never add up list_transactions yourself.
 
@@ -62,8 +66,12 @@ function add(server: Tools, env: Env, who: string, origin: string): void {
           .first<{ finished_at: string; results: string }>(),
         db
           .prepare(
-            'SELECT COUNT(*) AS total, COALESCE(SUM(needs_review), 0) AS to_review FROM transactions',
+            `SELECT COUNT(*) AS total, COALESCE(SUM(needs_review), 0) AS to_review,
+               (SELECT COUNT(DISTINCT transaction_id) FROM postings
+                WHERE account IN (SELECT value FROM json_each(?))) AS uncategorized
+             FROM transactions`,
           )
+          .bind(JSON.stringify(UNCATEGORIZED))
           .first(),
         db.prepare('SELECT id, message FROM attention WHERE resolved_at IS NULL ORDER BY id').all(),
         db.prepare('SELECT connection, plaid_id, name, mask, account FROM bank_accounts').all(),
@@ -125,6 +133,10 @@ function add(server: Tools, env: Env, who: string, origin: string): void {
           .describe('Like Expenses:Hosting, or Expenses for everything under it'),
         text: z.string().optional().describe('Part of the payee or description'),
         needs_review: z.boolean().optional(),
+        uncategorized: z
+          .boolean()
+          .optional()
+          .describe('Only ones with money in Income:Uncategorized or Expenses:Uncategorized'),
         limit: z.number().int().min(1).max(200).default(50),
       }),
       annotations: READ_ONLY,
@@ -226,12 +238,12 @@ function add(server: Tools, env: Env, who: string, origin: string): void {
     'categorize_transactions',
     {
       description:
-        'Sets the account of imported transactions and marks them reviewed. All of them are changed, or none.',
+        "Sets the account of transactions and marks them reviewed. It moves what's uncategorized, or the other side of an imported transaction that has only one. All of them are changed, or none.",
       inputSchema: z.object({
         items: z
           .array(z.object({ id: z.string(), account }))
           .min(1)
-          .max(100),
+          .max(200),
       }),
     },
     async ({ items }) => {

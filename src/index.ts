@@ -4,7 +4,6 @@ import { dashboardApi, serveDashboard } from './dashboard.ts';
 import type { Env } from './env.ts';
 import { exportBeancount } from './ledger/beancount.ts';
 import { backUp, runImport } from './ledger/import.ts';
-import { upload, uploadPage } from './ledger/upload.ts';
 
 export default {
   async fetch(request, env, ctx) {
@@ -19,10 +18,6 @@ export default {
       case 'GET /app/authorize':
       case 'POST /app/authorize':
         return authorize(request, env, person);
-      case 'GET /app/import':
-      case 'POST /app/import':
-        if (ledger !== 'write') return refuse(`Your role (${person.role}) can't change the ledger`);
-        return request.method === 'GET' ? uploadPage(env) : upload(request, env, person.email);
       case 'GET /app/ledger.beancount':
         if (ledger === 'none') return refuse("This business doesn't use the ledger");
         return new Response(await exportBeancount(env), {

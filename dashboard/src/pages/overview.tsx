@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/table';
 import { type Account, type LedgerStatus, meQuery, type Summary, toolQuery } from '@/lib/api';
 import { dollars, label, lastMonths, monthName } from '@/lib/format';
+import type { Filters } from '@/pages/transactions';
 import { money, parseCents, sum } from '../../../src/ledger/values.ts';
 
 const CHART = {
@@ -203,19 +204,29 @@ function Attention() {
   if (!status.data) return <Loading rows={1} />;
   const { transactions, attention, balances, last_import } = status.data;
   const items: [string, ReactNode][] = [
+    ...(transactions.uncategorized
+      ? [
+          [
+            'uncategorized',
+            <Fix
+              key="uncategorized"
+              count={transactions.uncategorized}
+              what="without a category"
+              search={{ uncategorized: true }}
+            />,
+          ] as [string, ReactNode],
+        ]
+      : []),
     ...(transactions.to_review
       ? [
           [
             'review',
-            <Link
+            <Fix
               key="review"
-              to="/transactions"
+              count={transactions.to_review}
+              what="to review"
               search={{ review: true }}
-              className="underline underline-offset-4"
-            >
-              {transactions.to_review} transaction{transactions.to_review === 1 ? '' : 's'} to
-              review
-            </Link>,
+            />,
           ] as [string, ReactNode],
         ]
       : []),
@@ -261,6 +272,14 @@ function Attention() {
         </CardContent>
       )}
     </Card>
+  );
+}
+
+function Fix({ count, what, search }: { count: number; what: string; search: Filters }) {
+  return (
+    <Link to="/transactions" search={search} className="underline underline-offset-4">
+      {count} transaction{count === 1 ? '' : 's'} {what}
+    </Link>
   );
 }
 

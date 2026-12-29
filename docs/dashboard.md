@@ -7,7 +7,8 @@ Worker, and [the same sign-in and roles](setup.md) cover it.
 | Page               | What it shows                                                                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Overview**       | What needs attention, profit this month, income and expenses for 12 months, balances and the biggest expenses                                                                                  |
-| **Transactions**   | Search and filter them. Owners and accountants can also confirm or change the account of each one that needs review                                                                            |
+| **Transactions**   | Search and filter them. Owners and accountants can also give uncategorized ones an account, one or many at a time, and confirm the ones that need review                                       |
+| **Import**         | Add transactions from a bank's or card's [CSV file](ledger.md#csv-files), after checking what would be added. Only for owners and accountants                                                  |
 | **Google Ads**     | Marketing goals and how they're going, each campaign's budget, cost, clicks and conversions, and each draft's exact changes. Owners and marketing can set goals, and publish or discard drafts |
 | **Connected apps** | The address for Claude, and what you've connected, with a button to disconnect it                                                                                                              |
 
