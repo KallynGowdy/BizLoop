@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { findPerson } from '../src/roles.ts';
-import { ask, callTool, context, listTools, send } from './helpers.ts';
+import { ask, callTool, context, listTools, mcpRequest, mcpResult, send } from './helpers.ts';
 
 // If a test here fails because of a new tool, make sure that it really changes nothing.
 const LEDGER = [
@@ -124,7 +124,12 @@ describe('pages', () => {
   });
 
   it('refuse requests from other sites, which could carry an Access cookie', async () => {
-    for (const path of ['/app', '/app/authorize', '/app/import']) {
+    for (const path of [
+      '/app/api/mcp',
+      '/app/api/apps/disconnect',
+      '/app/authorize',
+      '/app/import',
+    ]) {
       const headers = { Origin: 'https://evil.example' };
       expect((await send(path, { method: 'POST', headers })).status).toBe(403);
     }
@@ -144,5 +149,34 @@ describe('pages', () => {
       expect((await send('/app/ledger.beancount', {}, context(email))).status).toBe(200);
     }
     expect((await send('/app/import', {}, context('accountant@example.com'))).status).toBe(200);
+  });
+});
+
+describe('the dashboard', () => {
+  it('is served with its files, and for its own pages', async () => {
+    const html = await (await send('/app')).text();
+    const script = /src="([^"]+\.js)"/.exec(html)?.[1] ?? '';
+    const response = await send(script);
+    expect(response.headers.get('Content-Type')).toContain('javascript');
+    expect(await (await send('/app/transactions')).text()).toBe(html);
+    expect((await send('/app/assets/missing.js')).status).toBe(404);
+    expect((await send('/app/api/missing')).status).toBe(404);
+  });
+
+  it('uses the tools with the role of whoever is signed in', async () => {
+    const tools = async (email: string) => {
+      const response = await send('/app/api/mcp', mcpRequest('tools/list', {}), context(email));
+      const { tools } = await mcpResult(response);
+      return tools.map((tool: { name: string }) => tool.name).sort();
+    };
+    for (const name of ['owner', 'accountant', 'marketing', 'reader']) {
+      expect(await tools(`${name}@example.com`)).toEqual(await listTools(as(name)));
+    }
+    const me = await send('/app/api/me', {}, context('reader@example.com'));
+    expect(await me.json()).toMatchObject({
+      business: 'Test business',
+      role: 'read-only',
+      access: { ledger: 'read', 'google-ads': 'read' },
+    });
   });
 });

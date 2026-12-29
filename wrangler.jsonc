@@ -4,6 +4,8 @@
   // settings and storage. This one is for `npm run dev`.
   "name": "bizloop",
   "main": "src/index.ts",
+  // Builds the dashboard first, which becomes part of the Worker.
+  "build": { "command": "npm run build", "watch_dir": "dashboard" },
   "compatibility_date": "2026-12-15",
   // Apps are described by a page on their own site. This keeps that request on the public internet.
   "compatibility_flags": ["global_fetch_strictly_public"],

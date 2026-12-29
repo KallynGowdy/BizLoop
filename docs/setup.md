@@ -54,8 +54,8 @@ Claude itself connects there. It's refused unless it has a token that someone ma
 2. Give it the Worker's address, such as `bizloop-acme.example.workers.dev`, and the path `app`.
    **Don't leave the path empty**, or Claude can't connect.
 3. Add a policy that allows the people who should be able to sign in. They need a role too.
-4. Open `https://bizloop-acme.example.workers.dev/app`. After you sign in, it shows the business's name
-   and your role.
+4. Open `https://bizloop-acme.example.workers.dev/app`. After you sign in, it shows the
+   [dashboard](dashboard.md), with the business's name and your role.
 
 ## 3. Give it its keys
 
@@ -78,7 +78,7 @@ starts with read. You can't give it more than your role allows, and each person 
 
 Then ask "what needs attention in Acme's ledger?"
 
-To see what you've connected, or to disconnect something, open `/app`. To change what an app can do,
+To see what you've connected, or to disconnect something, open **Connected apps** in the dashboard. To change what an app can do,
 connect it again. After 30 days an app has to be connected again.
 
 Only Claude and apps on your own computer can connect. To allow another, add its site to `APP_HOSTS` in

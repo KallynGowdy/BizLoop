@@ -1,5 +1,6 @@
 import { refuse, signedIn } from './access.ts';
-import { authorize, home, serveApps } from './connect.ts';
+import { authorize, serveApps } from './connect.ts';
+import { dashboardApi, serveDashboard } from './dashboard.ts';
 import type { Env } from './env.ts';
 import { exportBeancount } from './ledger/beancount.ts';
 import { backUp, runImport } from './ledger/import.ts';
@@ -15,9 +16,6 @@ export default {
     if (person instanceof Response) return person;
     const { ledger } = person.access;
     switch (`${request.method} ${pathname}`) {
-      case 'GET /app':
-      case 'POST /app':
-        return home(request, env, person);
       case 'GET /app/authorize':
       case 'POST /app/authorize':
         return authorize(request, env, person);
@@ -31,6 +29,8 @@ export default {
           headers: { 'Content-Disposition': 'attachment; filename="ledger.beancount"' },
         });
     }
+    if (pathname.startsWith('/app/api/')) return dashboardApi(request, env, person);
+    if (request.method === 'GET') return serveDashboard(pathname);
     return new Response('Not found', { status: 404 });
   },
 

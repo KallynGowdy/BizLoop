@@ -10,7 +10,8 @@ To add a tool to an area, add it to that area's `tools.ts`. To add an area:
 3. Add its tools to `TOOLS` in `src/mcp.ts`. The authorization page picks it up from there.
 4. Add its settings to `vars` in `wrangler.jsonc`, with a default, and to `src/env.ts`. A business can
    change them in `businesses.json`.
-5. Add a page to `docs/`, and a row to the table in `README.md`.
+5. If people should see it in the dashboard, add a page in `dashboard/src/pages`.
+6. Add a page to `docs/`, and a row to the table in `README.md`.
 
 | Storage | Good for                                                                      |
 | ------- | ----------------------------------------------------------------------------- |
@@ -24,7 +25,8 @@ To add a tool to an area, add it to that area's `tools.ts`. To add an area:
   a tool: people and apps that can only read get the marked ones, and nothing else. Add them to the
   lists in `test/roles.test.ts`.
 - **Put pages that people open under `/app`**, in `src/index.ts`, and check the person's access there.
-  Cloudflare Access protects only `/app`, and `READ_ONLY` covers only tools.
+  Cloudflare Access protects only `/app`, and `READ_ONLY` covers only tools. The dashboard gets its data from the tools themselves, so
+  it needs no checks of its own. Hiding a button isn't one.
 - **Give tools names that are clear next to every other area's**, such as `query_ads` and not `query`.
 - **Mark tools that are hard to undo with `destructiveHint`.** Clients use it to decide when to ask.
 - **A Worker serves one business.** Never give it another's data or keys. To compare businesses, ask

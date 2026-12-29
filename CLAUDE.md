@@ -11,5 +11,7 @@ An MCP server for running a business, on a Cloudflare Worker. Each business has 
 - Never edit a migration that's been merged. Add a new one.
 - `READ_ONLY` on a tool is a permission, not a hint: it lets every role, and every connected app that
   can read, use the tool. Never put it on one that changes anything.
+- `dashboard/` is built into `dist/dashboard.json`, which the Worker serves. Never give the Worker
+  static `assets`: it would no longer be told who signed in (`ctx.access`).
 - Money is whole cents in an integer. Never use a fraction of a dollar in arithmetic.
 - `docs/` is for the person running this. Update it when you change how something is set up or used.

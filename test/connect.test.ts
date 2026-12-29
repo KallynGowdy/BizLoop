@@ -226,27 +226,26 @@ describe('a connected app', () => {
 
   it('can be seen and disconnected, but only by the same person', async () => {
     const token = await connect('owner@example.com', { ledger: 'write', 'google-ads': 'read' });
-    const html = await (await send('/app')).text();
-    expect(html).toContain('<strong>Claude</strong> (claude.ai)');
-    expect(html).toContain('Ledger: read and change, Google Ads: read');
-    expect(html).toContain(`since ${new Date().toISOString().slice(0, 4)}`);
-    const grant = /name="disconnect" value="([^"]+)"/.exec(html)?.[1] ?? '';
+    const [app, ...rest] = await (await send('/app/api/apps')).json<{ id: string }[]>();
+    expect(rest).toEqual([]);
+    expect(app).toMatchObject({
+      name: 'Claude',
+      host: 'claude.ai',
+      access: { ledger: 'write', 'google-ads': 'read' },
+      since: expect.stringContaining(new Date().toISOString().slice(0, 4)),
+    });
     const other = context('reader@example.com');
-    expect(await (await send('/app', {}, other)).text()).toContain('None yet');
+    expect(await (await send('/app/api/apps', {}, other)).json()).toEqual([]);
 
     const disconnect = (ctx = context()) =>
       send(
-        '/app',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: ORIGIN },
-          body: new URLSearchParams({ disconnect: grant }).toString(),
-        },
+        '/app/api/apps/disconnect',
+        { method: 'POST', headers: { Origin: ORIGIN }, body: JSON.stringify({ id: app?.id }) },
         ctx,
       );
     await disconnect(other);
     expect((await call(token, 'tools/list', {})).status).toBe(200);
-    expect((await disconnect()).status).toBe(303);
+    expect((await disconnect()).status).toBe(200);
     expect((await call(token, 'tools/list', {})).status).toBe(401);
   });
 });

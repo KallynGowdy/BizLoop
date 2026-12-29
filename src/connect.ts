@@ -10,6 +10,7 @@ import {
   OAuthResourceServer,
 } from '@cloudflare/workers-oauth-provider';
 import { refuse } from './access.ts';
+import type { ConnectedApp } from './dashboard-types.ts';
 import type { Env } from './env.ts';
 import { serveMcp } from './mcp.ts';
 import { escapeHtml, page } from './page.ts';
@@ -27,7 +28,7 @@ import {
 const LEVELS = { none: 'No access', read: 'Read', write: 'Read and change' } as const;
 
 interface Connection {
-  app: string;
+  name: string;
   host: string;
 }
 
@@ -161,7 +162,7 @@ async function decide(
   }
   const { request: approved, headers } = await oauth.approveConsent(request, handle, { scope });
   const app = await oauth.describeConsent(approved);
-  const metadata: Connection = { app: app.clientName, host: app.redirectHost };
+  const metadata: Connection = { name: app.clientName, host: app.redirectHost };
   const { redirectTo } = await oauth.completeAuthorization({
     request: approved,
     userId: await userId(person),
@@ -173,41 +174,29 @@ async function decide(
   return new Response(null, { status: 302, headers });
 }
 
-/** The first page: the apps that a person has connected, and the other pages. */
-export async function home(request: Request, env: Env, person: Person): Promise<Response> {
-  const oauth = helpers(request, env);
-  const id = await userId(person);
-  if (request.method === 'POST') {
-    const grant = (await request.formData()).get('disconnect');
-    // The person's own ID is part of what's looked up, so this can't end someone else's.
-    if (typeof grant === 'string') await oauth.revokeGrant(grant, id);
-    return new Response(null, { status: 303, headers: { Location: '/app' } });
-  }
-  const { items } = await oauth.listUserGrants(id);
-  const apps = items.map((grant) => {
-    const { app, host } = grant.metadata as Connection;
-    const now = limitTo(person.access, grant.scope);
-    const can = (Object.keys(AREAS) as Area[])
-      .filter((area) => now[area] !== 'none')
-      .map((area) => `${AREAS[area]}: ${LEVELS[now[area]].toLowerCase()}`);
-    const since = new Date(grant.createdAt * 1000).toISOString().slice(0, 10);
-    return `<li><strong>${escapeHtml(app)}</strong> (${escapeHtml(host)}), since ${since}<br>${can.join(', ') || 'No access'}
-<form method="post"><button name="disconnect" value="${escapeHtml(grant.id)}">Disconnect</button></form></li>`;
-  });
-  const links = [
-    ...(person.access.ledger === 'write' ? ['<a href="/app/import">Add a bank export</a>'] : []),
-    ...(person.access.ledger !== 'none'
-      ? ['<a href="/app/ledger.beancount">Download the ledger</a>']
-      : []),
-  ];
-  return page(
-    env.BUSINESS,
-    `<p>You're signed in as ${escapeHtml(person.email)} (${person.role}).</p>
-<p>${links.join('<br>')}</p>
-<h2>Your connected apps</h2>
-${apps.length ? `<ul>${apps.join('\n')}</ul>` : '<p>None yet.</p>'}
-<p>To connect one, give it this address: <code>${escapeHtml(new URL(request.url).origin)}/mcp</code></p>`,
-  );
+/** The apps that a person has connected, with what each can do now. */
+export async function connectedApps(
+  request: Request,
+  env: Env,
+  person: Person,
+): Promise<ConnectedApp[]> {
+  const { items } = await helpers(request, env).listUserGrants(await userId(person));
+  return items.map((grant) => ({
+    ...(grant.metadata as Connection),
+    id: grant.id,
+    access: limitTo(person.access, grant.scope),
+    since: new Date(grant.createdAt * 1000).toISOString().slice(0, 10),
+  }));
+}
+
+/** The person's own ID is part of what's looked up, so this can't end someone else's. */
+export async function disconnectApp(
+  request: Request,
+  env: Env,
+  person: Person,
+  id: string,
+): Promise<void> {
+  await helpers(request, env).revokeGrant(id, await userId(person));
 }
 
 /** Part of every token, so it isn't the email itself. */
