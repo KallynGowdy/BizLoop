@@ -16,7 +16,6 @@ export default defineConfig({
             'marketing@example.com': 'marketing',
             'reader@example.com': 'read-only',
           }),
-          GOOGLE_ADS_DEVELOPER_TOKEN: 'test-developer-token',
           GOOGLE_CLIENT_ID: 'test-client',
           GOOGLE_CLIENT_SECRET: 'test-secret',
           GOOGLE_REFRESH_TOKEN: 'test-refresh',

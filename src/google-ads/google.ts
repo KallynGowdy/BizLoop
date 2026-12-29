@@ -40,7 +40,6 @@ export class GoogleAds {
       .map((id) => id.replace(/[-\s]/g, ''))
       .filter(Boolean);
     for (const name of [
-      'GOOGLE_ADS_DEVELOPER_TOKEN',
       'GOOGLE_CLIENT_ID',
       'GOOGLE_CLIENT_SECRET',
       'GOOGLE_REFRESH_TOKEN',
@@ -92,6 +91,16 @@ export class GoogleAds {
       pageToken = page.nextPageToken;
     } while (pageToken && rows.length < limit);
     return rows.slice(0, limit);
+  }
+
+  /** What people search for, from Google's keyword planner. */
+  async keywordIdeas(customerId: string, question: Row): Promise<Row[]> {
+    this.requireAllowed(customerId);
+    const { results = [] } = await this.request<{ results?: Row[] }>(
+      `customers/${customerId}:generateKeywordIdeas`,
+      question,
+    );
+    return results;
   }
 
   /** Looks up which fields a GAQL query can use. */
@@ -148,7 +157,6 @@ export class GoogleAds {
         method: body ? 'POST' : 'GET',
         headers: {
           Authorization: `Bearer ${await this.accessToken()}`,
-          'developer-token': this.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? '',
           ...(this.manager && { 'login-customer-id': this.manager }),
           ...(body ? { 'Content-Type': 'application/json' } : {}),
         },

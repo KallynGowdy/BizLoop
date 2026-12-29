@@ -35,7 +35,7 @@ class FakeGoogle {
       expect(url.origin).toBe('https://googleads.googleapis.com');
       const headers = new Headers(init.headers);
       expect(headers.get('Authorization')).toBe('Bearer access-1');
-      expect(headers.get('developer-token')).toBe('test-developer-token');
+      expect(headers.has('developer-token')).toBe(false);
       const body = init.body ? JSON.parse(String(init.body)) : {};
       const path = url.pathname.replace('/v26/', '');
       this.requests.push({ path, body, headers });

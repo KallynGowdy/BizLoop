@@ -37,7 +37,7 @@ export async function createDraft(
   const before = await readBefore(google, customerId, changes);
   const limit = Number(env.MAX_DAILY_BUDGET);
   const operations = changes.flatMap((item, index) =>
-    toOperations(customerId, item, before[index] as Row, limit),
+    toOperations(customerId, item, before[index] as Row, limit, index),
   );
   await google.validate(customerId, operations);
   const saved = await env.DB.prepare(

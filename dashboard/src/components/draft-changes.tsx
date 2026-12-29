@@ -1,17 +1,39 @@
-import type { ReactNode } from 'react';
+import type { ReactElement } from 'react';
 import { dashed, micros, statusName } from '@/lib/format';
-import type { Change } from '../../../src/google-ads/change-types.ts';
+import type { Bidding, Change } from '../../../src/google-ads/change-types.ts';
 
 /** What Google had when it was drafted. Publishing is refused if this isn't so any more. */
 interface Before {
-  campaign?: { name?: string; status?: string };
+  campaign?: {
+    name?: string;
+    status?: string;
+    biddingStrategyType?: string;
+    targetSpend?: { cpcBidCeilingMicros?: string };
+    maximizeConversions?: { targetCpaMicros?: string };
+    targetCpa?: { targetCpaMicros?: string };
+    maximizeConversionValue?: { targetRoas?: number };
+    targetRoas?: { targetRoas?: number };
+  };
+  campaignCriterion?: {
+    type?: string;
+    negative?: boolean;
+    displayName?: string;
+    keyword?: GoogleKeyword;
+  };
+  adGroupCriterion?: {
+    status?: string;
+    negative?: boolean;
+    cpcBidMicros?: string;
+    keyword?: GoogleKeyword;
+  };
+  locations?: { id: string; name: string }[];
   campaignBudget?: {
     amountMicros?: string;
     explicitlyShared?: boolean;
     referenceCount?: string;
   };
   customer?: { currencyCode?: string };
-  adGroup?: { name?: string; status?: string };
+  adGroup?: { name?: string; status?: string; cpcBidMicros?: string };
   adGroupAd?: {
     status?: string;
     ad?: {
@@ -24,6 +46,10 @@ interface Before {
       };
     };
   };
+}
+interface GoogleKeyword {
+  text?: string;
+  matchType?: string;
 }
 interface Asset {
   text?: string;
@@ -60,10 +86,11 @@ export function DraftChanges({ draft }: { draft: Draft }) {
   );
 }
 
-/** Without a default, so a new kind of change can't be left out here. */
-function describe(change: Change, before: Before): ReactNode {
+/** Always gives an element, so TypeScript refuses to leave a new kind of change out of this. */
+function describe(change: Change, before: Before): ReactElement {
   const campaign = `campaign “${before.campaign?.name ?? 'unknown'}”`;
   const adGroup = `ad group “${before.adGroup?.name ?? 'unknown'}” in ${campaign}`;
+  const currency = before.customer?.currencyCode;
   switch (change.type) {
     case 'set_campaign_status':
       return (
@@ -85,7 +112,6 @@ function describe(change: Change, before: Before): ReactNode {
       );
     case 'set_daily_budget': {
       const budget = before.campaignBudget;
-      const currency = before.customer?.currencyCode;
       return (
         <>
           <p>Daily budget of {campaign}</p>
@@ -109,23 +135,124 @@ function describe(change: Change, before: Before): ReactNode {
               ? `Stop showing ads for these searches, in ${adGroup}`
               : `Show ads for these keywords, in ${adGroup}`}
           </p>
-          <ul className="list-disc pl-5">
-            {change.keywords.map(({ text, match }) => (
-              <li key={`${match} ${text}`}>
-                {text} <span className="text-muted-foreground">({match.toLowerCase()} match)</span>
-              </li>
-            ))}
-          </ul>
+          <Bullets lines={change.keywords.map(keyword)} />
+        </>
+      );
+    case 'set_keyword_status':
+      return (
+        <Status
+          what={`Keyword “${saved(before.adGroupCriterion?.keyword)}” in ${adGroup}`}
+          from={before.adGroupCriterion?.status}
+          to={change.status}
+        />
+      );
+    case 'remove_keyword':
+      return (
+        <p>
+          Remove the {before.adGroupCriterion?.negative ? 'negative keyword' : 'keyword'} “
+          {saved(before.adGroupCriterion?.keyword)}” from {adGroup}
+        </p>
+      );
+    case 'set_max_cpc': {
+      const own = before.adGroupCriterion?.cpcBidMicros;
+      return (
+        <>
+          <p>
+            The most to pay for a click,{' '}
+            {change.criterion_id
+              ? `for the keyword “${saved(before.adGroupCriterion?.keyword)}” in ${adGroup}`
+              : `for ${adGroup}`}
+          </p>
+          <FromTo
+            from={micros(own ?? before.adGroup?.cpcBidMicros, currency)}
+            to={price(change.amount, currency)}
+          />
+        </>
+      );
+    }
+    case 'add_campaign_negative_keywords':
+      return (
+        <>
+          <p>Stop showing any ads for these searches, in {campaign}</p>
+          <Bullets lines={change.keywords.map(keyword)} />
+        </>
+      );
+    case 'add_locations':
+      return (
+        <>
+          <p>
+            {change.exclude ? 'Stop showing ads in these places' : 'Show ads in these places'}, for{' '}
+            {campaign}
+          </p>
+          <Bullets lines={places(change.location_ids, before)} />
+        </>
+      );
+    case 'remove_from_campaign': {
+      const { type, negative, displayName, keyword: text } = before.campaignCriterion ?? {};
+      const isLocation = type === 'LOCATION';
+      return (
+        <>
+          <p>
+            Remove the{' '}
+            {negative ? (isLocation ? 'excluded location' : 'negative keyword') : 'location'} “
+            {isLocation ? (displayName ?? change.criterion_id) : saved(text)}” from {campaign}
+          </p>
+          {isLocation && !negative && (
+            <p className="font-medium">
+              If it's the campaign's last location, its ads will show everywhere.
+            </p>
+          )}
+        </>
+      );
+    }
+    case 'set_bidding':
+      return (
+        <>
+          <p>How {campaign} bids</p>
+          <FromTo from={currentBidding(before, currency)} to={bidding(change.bidding, currency)} />
+        </>
+      );
+    case 'create_ad_group':
+      return (
+        <>
+          <p>
+            In {campaign}, which is {statusName(before.campaign?.status).toLowerCase()}:
+          </p>
+          <NewAdGroup adGroup={change} currency={currency} />
+          <p>The ad group starts paused.</p>
+        </>
+      );
+    case 'create_search_campaign':
+      return (
+        <>
+          <p>
+            New search campaign “{change.name}”. It starts paused, and turning it on starts
+            everything in it.
+          </p>
+          <Bullets
+            lines={[
+              `Daily budget: ${price(change.daily_budget, currency)}`,
+              `Bidding: ${bidding(change.bidding, currency)}`,
+              'Shown on Google Search only, to people in the places below',
+              change.eu_political_ads
+                ? 'Declares that it has political ads for the EU'
+                : 'Declares that it has no political ads for the EU',
+            ]}
+          />
+          <Lines name="Places" to={places(change.location_ids, before)} />
+          {change.negative_keywords && (
+            <Lines name="Not shown for" to={change.negative_keywords.map(keyword)} />
+          )}
+          {change.ad_groups.map((adGroup, index) => (
+            <NewAdGroup key={`${adGroup.name} ${index}`} adGroup={adGroup} currency={currency} />
+          ))}
         </>
       );
     case 'create_search_ad':
       return (
         <>
           <p>New ad in {adGroup}. It starts paused.</p>
-          <Lines name="Links" to={change.final_urls} />
-          <Lines name="Headlines" to={change.headlines.map(drafted)} />
-          <Lines name="Descriptions" to={change.descriptions.map(drafted)} />
-          {change.path1 && <Lines name="Path" to={[path(change)]} />}
+          <NewAd ad={change} />
         </>
       );
     case 'update_search_ad': {
@@ -162,6 +289,112 @@ function describe(change: Change, before: Before): ReactNode {
         </>
       );
     }
+  }
+}
+
+type NewAdGroupGiven = Extract<Change, { type: 'create_search_campaign' }>['ad_groups'][number];
+
+function NewAdGroup({
+  adGroup,
+  currency,
+}: {
+  adGroup: NewAdGroupGiven;
+  currency: string | undefined;
+}) {
+  return (
+    <div className="space-y-2 border-l-2 pl-3">
+      <p>New ad group “{adGroup.name}”</p>
+      {adGroup.max_cpc && <p>At most {price(adGroup.max_cpc, currency)} for a click</p>}
+      <Lines name="Keywords" to={adGroup.keywords.map(keyword)} />
+      <NewAd ad={adGroup.ad} />
+    </div>
+  );
+}
+
+function NewAd({ ad }: { ad: NewAdGroupGiven['ad'] }) {
+  return (
+    <>
+      <Lines name="Links" to={ad.final_urls} />
+      <Lines name="Headlines" to={ad.headlines.map(drafted)} />
+      <Lines name="Descriptions" to={ad.descriptions.map(drafted)} />
+      {ad.path1 && <Lines name="Path" to={[path(ad)]} />}
+    </>
+  );
+}
+
+function Bullets({ lines }: { lines: string[] }) {
+  return (
+    <ul className="list-disc pl-5">
+      {lines.map((line, index) => (
+        <li key={`${line} ${index}`}>{line}</li>
+      ))}
+    </ul>
+  );
+}
+
+function keyword({ text, match }: { text: string; match: string }): string {
+  return `${text} (${match.toLowerCase()} match)`;
+}
+
+function saved({ text = 'unknown', matchType = 'unknown' }: GoogleKeyword = {}): string {
+  return keyword({ text, match: matchType });
+}
+
+function places(ids: string[], { locations = [] }: Before): string[] {
+  return ids.map((id) => locations.find((place) => place.id === id)?.name ?? `Location ${id}`);
+}
+
+function price(amount: number, currency: string | undefined): string {
+  return micros(Math.round(amount * 1_000_000), currency);
+}
+
+function bidding(given: Bidding, currency: string | undefined): string {
+  switch (given.strategy) {
+    case 'maximize_clicks':
+      return `As many clicks as possible${given.max_cpc ? `, at most ${price(given.max_cpc, currency)} each` : ''}`;
+    case 'maximize_conversions':
+      return `As many conversions as possible${given.target_cpa ? `, around ${price(given.target_cpa, currency)} each` : ''}`;
+    case 'maximize_conversion_value':
+      return `As much conversion value as possible${given.target_roas ? `, around ${given.target_roas} back for each 1 spent` : ''}`;
+    case 'manual_cpc':
+      return 'Set by hand';
+  }
+}
+
+/** The same words for what Google has now, so that the two are easy to compare. */
+function currentBidding({ campaign = {} }: Before, currency: string | undefined): string {
+  const amount = (value: string | undefined) => (value ? Number(value) / 1_000_000 : undefined);
+  switch (campaign.biddingStrategyType) {
+    case 'TARGET_SPEND':
+      return bidding(
+        { strategy: 'maximize_clicks', max_cpc: amount(campaign.targetSpend?.cpcBidCeilingMicros) },
+        currency,
+      );
+    case 'MAXIMIZE_CONVERSIONS':
+    case 'TARGET_CPA':
+      return bidding(
+        {
+          strategy: 'maximize_conversions',
+          target_cpa: amount(
+            campaign.maximizeConversions?.targetCpaMicros ?? campaign.targetCpa?.targetCpaMicros,
+          ),
+        },
+        currency,
+      );
+    case 'MAXIMIZE_CONVERSION_VALUE':
+    case 'TARGET_ROAS':
+      return bidding(
+        {
+          strategy: 'maximize_conversion_value',
+          target_roas:
+            campaign.maximizeConversionValue?.targetRoas ?? campaign.targetRoas?.targetRoas,
+        },
+        currency,
+      );
+    case 'MANUAL_CPC':
+      return bidding({ strategy: 'manual_cpc' }, currency);
+    default:
+      return (campaign.biddingStrategyType ?? 'Unknown').toLowerCase().replaceAll('_', ' ');
   }
 }
 

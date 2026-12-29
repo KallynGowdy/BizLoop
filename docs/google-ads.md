@@ -18,8 +18,33 @@ Publishing is a separate tool, so your MCP client can ask you each time. **Don't
 
 You can publish a draft from Claude or from the [dashboard](dashboard.md).
 
-It can create and edit responsive search ads, turn ads, ad groups and campaigns on or off, change
-daily budgets, and add keywords. It can read everything.
+## What you can ask for
+
+| To find out                        | For example                                                        |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| What people searched for           | "Which searches cost money last month without a booking?"          |
+| How keywords, ads and ad groups do | "Which keywords have a low quality score?"                         |
+| How results change                 | "Compare this month with last, by week", or by day, hour or device |
+| Why results changed                | "Who changed what in the last two weeks?" Google keeps 30 days     |
+| What Google suggests               | "What does Google recommend, and does it fit our goals?"           |
+| What else people search for        | "Find keyword ideas for our workshops page, in Springfield"        |
+
+Claude can draft these changes:
+
+- **New search campaigns**, with their budget, bidding, locations, ad groups, keywords and ads in one
+  draft. They show only on Google Search, and only to people in the locations you choose. Google makes
+  every advertiser declare whether a campaign has political ads for the EU.
+- **Ad groups and ads:** new ones, edits to responsive search ads, and turning them on or off.
+- **Keywords:** add, pause or remove them, and exclude searches from an ad group or a whole campaign.
+- **Money:** daily budgets, how a campaign bids, and the most to pay for a click if you set bids by hand.
+- **Locations:** add, exclude or remove them.
+
+New campaigns, ad groups and ads start paused. **Turning on a new campaign starts everything in it.** Other
+kinds of campaigns, such as Performance Max, can be read, turned on or off, and given another budget, but
+not created here.
+
+`MAX_DAILY_BUDGET` is for each campaign, so several campaigns can spend more than that together. Google can
+also spend up to twice a daily budget on one day, and evens it out over the month.
 
 ## Marketing goals
 
@@ -47,18 +72,19 @@ can see them. A business can have 20.
 
 ## Keys
 
-1. In a Google Ads [manager account](https://ads.google.com/home/tools/manager-accounts/), open
-   **Admin → API Center** and apply for a developer token. A new token may work only with test
-   accounts until Google approves it.
-2. In [Google Cloud](https://console.cloud.google.com), create a project and turn on the **Google
-   Ads API**.
+1. In [Google Cloud](https://console.cloud.google.com), create a project and turn on the **Google
+   Ads API**. This needs no developer token: Google replaced those in September 2026, and now gives access to
+   the project.
+2. A new project works only with test ad accounts. On its
+   [Google Ads API Overview page](https://console.cloud.google.com/google/ads-apis/overview), apply for
+   **Explorer access** to use your real ones. Finding keyword ideas needs **Basic access**, and Google verifies
+   your brand first. Everything else works without it.
 3. Set up its OAuth consent screen, and publish it to **production**. While it's in testing,
    Google ends your sign-in after 7 days.
 4. Create an OAuth client of the type **Desktop app**.
 5. With your business's ID in place of `acme`:
 
    ```bash
-   npm run wrangler -- acme secret put GOOGLE_ADS_DEVELOPER_TOKEN
    npm run sign-in -- acme
    ```
 

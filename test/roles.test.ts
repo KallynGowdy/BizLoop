@@ -22,6 +22,15 @@ const ADS = [
   'find_ad_fields',
   'list_ad_drafts',
   'list_marketing_goals',
+  'ad_results_over_time',
+  'list_ad_groups',
+  'list_keywords',
+  'list_search_terms',
+  'list_campaign_targeting',
+  'list_ad_recommendations',
+  'list_ad_account_changes',
+  'find_ad_locations',
+  'find_keyword_ideas',
 ];
 const CHANGE_ADS = [
   'draft_ad_changes',
