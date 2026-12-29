@@ -3,7 +3,7 @@ import { authorize, serveApps } from './connect.ts';
 import { dashboardApi, serveDashboard } from './dashboard.ts';
 import type { Env } from './env.ts';
 import { exportBeancount } from './ledger/beancount.ts';
-import { backUp, runImport } from './ledger/import.ts';
+import { backUp, deleteOldBackups, type ImportResult, runImport } from './ledger/import.ts';
 
 export default {
   async fetch(request, env, ctx) {
@@ -30,8 +30,15 @@ export default {
   },
 
   async scheduled(_event, env) {
-    const results = await runImport(env);
-    await backUp(env);
+    let results: ImportResult[];
+    try {
+      results = await runImport(env);
+    } finally {
+      // Even if the import couldn't start, so that no day goes without one.
+      await backUp(env);
+    }
+    // Only once there's a new one.
+    await deleteOldBackups(env);
     // Marks the run as failed in Cloudflare. Its log has only names, never amounts; the
     // reasons are in ledger_status.
     const failed = results.filter((result) => result.error).map((result) => result.source);

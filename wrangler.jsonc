@@ -12,7 +12,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
-  // Imports new transactions once a day.
+  // Imports new transactions once a day, and then backs up the ledger.
   "triggers": { "crons": ["23 11 * * *"] },
   "vars": {
     "BUSINESS": "Test business",

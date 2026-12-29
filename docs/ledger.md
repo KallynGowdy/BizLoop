@@ -122,8 +122,9 @@ whoever prepares your taxes.
 
 ## Backups, and leaving
 
-A copy of the whole ledger is saved in R2 every day, as `backups/<date>.beancount`. You can also
-download it from `/ledger.beancount` on the Worker's address. Any Beancount tool can read it:
+Every day, after the import, a copy of the whole ledger is saved in R2 as `backups/<date>.beancount`,
+even if the import failed. Each one is kept for 5 years, and then the daily run deletes it. You can also
+download the ledger from `/app/ledger.beancount` on the Worker's address. Any Beancount tool can read it:
 
 ```bash
 uvx --from beancount bean-check ledger.beancount

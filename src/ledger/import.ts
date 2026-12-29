@@ -8,6 +8,7 @@ import { importStripe } from './stripe.ts';
 import { localDate } from './values.ts';
 
 const LOCK_MS = 15 * 60 * 1000;
+const BACKUP_YEARS = 5;
 
 export interface ImportResult {
   source: string;
@@ -49,6 +50,21 @@ export async function backUp(env: Env): Promise<string> {
   const name = `backups/${localDate(new Date(), env.TIMEZONE)}.beancount`;
   await env.FILES.put(name, await exportBeancount(env));
   return name;
+}
+
+/** Deletes backups from more than 5 years ago, by the date in their names. */
+export async function deleteOldBackups(env: Env): Promise<void> {
+  const today = localDate(new Date(), env.TIMEZONE);
+  const oldest = `${Number(today.slice(0, 4)) - BACKUP_YEARS}${today.slice(4)}`;
+  // R2 lists names in order, so the oldest are on the first page. Any more go the next day.
+  const { objects } = await env.FILES.list({ prefix: 'backups/' });
+  const old = objects
+    .map(({ key }) => key)
+    .filter((key) => {
+      const date = /^backups\/(\d{4}-\d{2}-\d{2})\.beancount$/.exec(key)?.[1];
+      return date !== undefined && date < oldest;
+    });
+  if (old.length) await env.FILES.delete(old);
 }
 
 /**

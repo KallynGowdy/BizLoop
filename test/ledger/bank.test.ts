@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import worker from '../../src/index.ts';
-import { runImport } from '../../src/ledger/import.ts';
+import { runImport, withLock } from '../../src/ledger/import.ts';
 import { checkBalances } from '../../src/ledger/plaid.ts';
 import { decrypt, encrypt } from '../../src/ledger/secrets.ts';
 import { amounts, callTool, ledger, mockFetch, only, send } from '../helpers.ts';
@@ -481,5 +481,24 @@ describe('the daily run', () => {
     plaid.errors = ['ITEM_LOGIN_REQUIRED'];
     await expect(daily()).rejects.toThrow(/^Couldn't import from plaid:checking$/);
     expect(await backups()).toBe(1);
+  });
+
+  it('still backs up if another import is running', async () => {
+    await withLock(env.DB, () => expect(daily()).rejects.toThrow('already running'));
+    expect(await backups()).toBe(1);
+  });
+
+  it('keeps backups for 5 years, and deletes only backups', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2032-03-10T12:00:00Z') });
+    try {
+      const kept = ['backups/2027-03-10.beancount', 'backups/notes.txt', 'exports/2020-01-01.csv'];
+      const old = ['backups/2026-12-31.beancount', 'backups/2027-03-09.beancount'];
+      for (const name of [...kept, ...old]) await env.FILES.put(name, 'made up');
+      await daily();
+      const names = (await env.FILES.list()).objects.map(({ key }) => key);
+      expect(names.sort()).toEqual([...kept, 'backups/2032-03-10.beancount'].sort());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
