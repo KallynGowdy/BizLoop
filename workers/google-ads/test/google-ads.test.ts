@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callTool, context, mockFetch, send } from './helpers.ts';
+import { callTool, context, listTools, mockFetch, send } from './helpers.ts';
 
 const CUSTOMER = '1234567890';
 type Sent = Record<string, unknown>;
@@ -80,6 +80,40 @@ const status = async (id: number) =>
 
 it('refuses everything when Access is not in front', async () => {
   expect((await send('/mcp', { method: 'POST' }, context(null))).status).toBe(403);
+});
+
+describe('roles', () => {
+  const READING = [
+    'list_customers',
+    'campaign_performance',
+    'list_ads',
+    'query',
+    'find_fields',
+    'list_drafts',
+  ];
+  const CHANGING = ['draft_changes', 'publish_draft', 'discard_draft'];
+
+  it('lets marketing and the owner change ads, and everyone else read', async () => {
+    for (const name of ['owner', 'marketing']) {
+      expect((await listTools(`${name}@example.com`)).sort()).toEqual(
+        [...READING, ...CHANGING].sort(),
+      );
+    }
+    for (const name of ['accountant', 'reader']) {
+      expect((await listTools(`${name}@example.com`)).sort()).toEqual([...READING].sort());
+    }
+  });
+
+  it('refuses to publish for a reader who calls the tool anyway', async () => {
+    const { id } = await draft(enable);
+    for (const name of ['accountant', 'reader']) {
+      const publish = callTool('publish_draft', { draft_id: id }, `${name}@example.com`);
+      await expect(publish).rejects.toThrow('publish_draft disabled');
+    }
+    expect(google.mutates).toHaveLength(1);
+    await callTool('publish_draft', { draft_id: id }, 'marketing@example.com');
+    expect(google.mutates).toHaveLength(2);
+  });
 });
 
 describe('reading', () => {

@@ -1,4 +1,4 @@
-import { authenticate, serveMcp } from '@bizloop/mcp-kit';
+import { authenticate, refuseReader, serveMcp } from '@bizloop/mcp-kit';
 import { exportBeancount } from './beancount.ts';
 import type { Env } from './env.ts';
 import { backUp, runImport } from './import.ts';
@@ -7,20 +7,21 @@ import { upload, uploadPage } from './upload.ts';
 
 export default {
   async fetch(request, env, ctx) {
-    const who = await authenticate(request, ctx);
-    if (who instanceof Response) return who;
+    const person = await authenticate(request, ctx, 'finance', env.ROLES);
+    if (person instanceof Response) return person;
     const url = new URL(request.url);
     switch (`${request.method} ${url.pathname}`) {
       case 'GET /import':
-        return uploadPage(env);
+        return refuseReader(person) ?? uploadPage(env);
       case 'POST /import':
-        return upload(request, env, who);
+        return refuseReader(person) ?? upload(request, env, person.email);
       case 'GET /ledger.beancount':
         return new Response(await exportBeancount(env), {
           headers: { 'Content-Disposition': 'attachment; filename="ledger.beancount"' },
         });
     }
-    if (url.pathname === '/mcp') return serveMcp(request, () => ledgerServer(env, who, url.origin));
+    if (url.pathname === '/mcp')
+      return serveMcp(request, () => ledgerServer(env, person, url.origin));
     return new Response('Not found', { status: 404 });
   },
 

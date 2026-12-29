@@ -17,9 +17,14 @@ A tool is a Worker in `workers/`. `workers/google-ads` is the smaller example to
 
 ## Rules
 
-- **Start every request with `authenticate`.** It refuses anyone Cloudflare Access hasn't let in.
-- **Mark tools that only read with `READ_ONLY`**, and ones that are hard to undo with
-  `destructiveHint`. Clients use these to decide when to ask.
+- **Start every request with `authenticate`**, and say which group the tool is in: `finance` or
+  `marketing`. It refuses anyone who hasn't signed in or has no role. Groups and roles are in
+  `packages/mcp-kit/src/roles.ts`.
+- **Mark tools that only read with `READ_ONLY`, and never any other.** It's what decides who can use
+  a tool: people who can only read get the marked ones, and nothing else. List them in a test, like
+  the ones for the other tools.
+- **Start a page or upload that changes something with `refuseReader`.** `READ_ONLY` covers only tools.
+- **Mark tools that are hard to undo with `destructiveHint`.** Clients use it to decide when to ask.
 - **If it spends money, or other people will see it, draft it first.** Make publishing a separate
   tool that takes only the draft's ID, so that what's published is exactly what was shown.
 - **Don't retry a request that changes something** unless it's safe to repeat. If the answer never

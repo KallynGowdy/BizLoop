@@ -10,6 +10,12 @@ export default defineConfig({
         // These replace anything in .dev.vars, so tests never see a real key.
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, 'migrations')),
+          ROLES: JSON.stringify({
+            'owner@example.com': 'owner',
+            'accountant@example.com': 'accountant',
+            'marketing@example.com': 'marketing',
+            'reader@example.com': 'read-only',
+          }),
           STRIPE_RESTRICTED_KEY: 'test-stripe-key',
           PLAID_CLIENT_ID: 'test-client',
           PLAID_SECRET: 'test-secret',

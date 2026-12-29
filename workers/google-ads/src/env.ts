@@ -3,6 +3,8 @@ export interface Env {
   KV: KVNamespace;
   /** The most a campaign's daily budget can be set to, in the ad account's currency. */
   MAX_DAILY_BUDGET: string;
+  /** A secret: who has which role. Nobody gets in without it. */
+  ROLES?: string;
   // Secrets.
   GOOGLE_ADS_DEVELOPER_TOKEN?: string;
   GOOGLE_CLIENT_ID?: string;

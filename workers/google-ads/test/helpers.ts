@@ -12,27 +12,43 @@ export function send(path: string, init: RequestInit = {}, ctx = context()): Pro
   return worker.fetch(request as never, env, ctx) as Promise<Response>;
 }
 
-/** Calls a tool the way an MCP client does. Throws if it reports an error. */
-export async function callTool(name: string, args: Record<string, unknown> = {}): Promise<string> {
-  const response = await send('/mcp', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json, text/event-stream',
-      'MCP-Protocol-Version': '2025-06-18',
+/** Sends a request the way an MCP client does. */
+async function request(method: string, params: object, ctx: ExecutionContext) {
+  const response = await send(
+    '/mcp',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2025-06-18',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: { name, arguments: args },
-    }),
-  });
+    ctx,
+  );
   const body = await response.text();
+  if (!response.ok) throw new Error(body);
   const message = JSON.parse(/^data: (.*)$/m.exec(body)?.[1] ?? body);
   if (message.error) throw new Error(message.error.message);
-  const [content] = message.result.content;
-  if (message.result.isError) throw new Error(content.text);
+  return message.result;
+}
+
+/** The names of the tools a person is offered. */
+export async function listTools(email: string): Promise<string[]> {
+  const { tools } = await request('tools/list', {}, context(email));
+  return tools.map((tool: { name: string }) => tool.name);
+}
+
+/** Calls a tool, and throws if it reports an error. */
+export async function callTool(
+  name: string,
+  args: Record<string, unknown> = {},
+  email?: string,
+): Promise<string> {
+  const result = await request('tools/call', { name, arguments: args }, context(email));
+  const [content] = result.content;
+  if (result.isError) throw new Error(content.text);
   return content.text;
 }
 

@@ -1,4 +1,4 @@
-import { json, McpServer, READ_ONLY, text } from '@bizloop/mcp-kit';
+import { json, type McpServer, mcpServer, type Person, READ_ONLY, text } from '@bizloop/mcp-kit';
 import { z } from 'zod';
 import { change } from './changes.ts';
 import { createDraft, discardDraft, listDrafts, publishDraft } from './drafts.ts';
@@ -26,11 +26,9 @@ const customerId = z
 const campaignId = z.string().regex(/^\d+$/).optional().describe('Only this campaign');
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be like 2026-08-31');
 
-export function googleAdsServer(env: Env, who: string): McpServer {
-  const server = new McpServer(
-    { name: 'bizloop-google-ads', version: '1.0.0' },
-    { instructions: INSTRUCTIONS },
-  );
+export function googleAdsServer(env: Env, person: Person): McpServer {
+  const who = person.email;
+  const server = mcpServer('bizloop-google-ads', INSTRUCTIONS, person);
 
   server.registerTool(
     'list_customers',

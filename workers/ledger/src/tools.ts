@@ -1,4 +1,12 @@
-import { json, logChange, McpServer, READ_ONLY, text } from '@bizloop/mcp-kit';
+import {
+  json,
+  logChange,
+  type McpServer,
+  mcpServer,
+  type Person,
+  READ_ONLY,
+  text,
+} from '@bizloop/mcp-kit';
 import { z } from 'zod';
 import { closeAccount, openAccount, renameAccount, reopenAccount } from './accounts.ts';
 import { findTransactions, requireAccounts, type Transaction } from './books.ts';
@@ -41,12 +49,10 @@ const postings = z
   .describe('Must add up to 0');
 const bankName = z.string().regex(/^[a-z][a-z0-9_]*$/, 'Use lowercase letters, numbers and _');
 
-export function ledgerServer(env: Env, who: string, origin: string): McpServer {
+export function ledgerServer(env: Env, person: Person, origin: string): McpServer {
   const db = env.DB;
-  const server = new McpServer(
-    { name: 'bizloop-ledger', version: '1.0.0' },
-    { instructions: INSTRUCTIONS },
-  );
+  const who = person.email;
+  const server = mcpServer('bizloop-ledger', INSTRUCTIONS, person);
 
   server.registerTool(
     'ledger_status',

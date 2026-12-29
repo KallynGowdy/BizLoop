@@ -6,6 +6,8 @@ export interface Env {
   TIMEZONE: string;
   BOOKS_TITLE: string;
   PLAID_ENV: string;
+  /** A secret: who has which role. Nobody gets in without it. */
+  ROLES?: string;
   // Secrets. A source without its keys is skipped.
   STRIPE_RESTRICTED_KEY?: string;
   PLAID_CLIENT_ID?: string;

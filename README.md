@@ -26,7 +26,10 @@ To build another tool, see [docs/adding-a-tool.md](docs/adding-a-tool.md).
 - `packages/mcp-kit` has what they share: checking who's signed in, serving MCP, retrying
   requests and recording changes.
 
-**This repository is public.** Your books, keys and account IDs never go in it. They belong in
+People sign in through Cloudflare Access, and each has a role: owner, accountant, marketing or
+read-only. See [docs/setup.md](docs/setup.md#3-choose-who-can-do-what).
+
+**This repository is public.** Your books, keys and account IDs never go in it, and neither do people's emails. They belong in
 D1, R2 and Worker secrets.
 
 ## Development

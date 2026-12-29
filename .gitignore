@@ -159,3 +159,6 @@ vite.config.ts.timestamp-*
 # Wrangler, and the secrets for running a Worker on your own computer
 .wrangler/
 .dev.vars
+
+# Who has which role
+/roles.json

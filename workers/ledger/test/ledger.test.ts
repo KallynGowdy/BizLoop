@@ -2,9 +2,10 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { insertTransactions, type NewTransaction } from '../src/books.ts';
 import { backUp } from '../src/import.ts';
+import worker from '../src/index.ts';
 import { bankTransaction } from '../src/rules.ts';
 import { decimal, isDate, localDate, money, parseCents } from '../src/values.ts';
-import { amounts, callTool, context, ledger, only, send } from './helpers.ts';
+import { amounts, callTool, context, ledger, listTools, only, send } from './helpers.ts';
 
 const CHECKING = 'Assets:Bank:Checking';
 
@@ -46,6 +47,71 @@ describe('access', () => {
     const headers = { Origin: 'https://evil.example' };
     expect((await send('/mcp', { method: 'POST', headers })).status).toBe(403);
     expect((await send('/import', { method: 'POST', headers })).status).toBe(403);
+  });
+});
+
+describe('roles', () => {
+  const READING = [
+    'ledger_status',
+    'list_accounts',
+    'list_transactions',
+    'summarize',
+    'list_changes',
+    'monthly_report',
+    'tax_report',
+    'list_rules',
+  ];
+
+  it('lets the owner and accountant change the books, and everyone else read', async () => {
+    const all = await listTools('owner@example.com');
+    expect(all).toEqual(expect.arrayContaining([...READING, 'add_transaction', 'connect_bank']));
+    expect(await listTools('Accountant@Example.com')).toEqual(all);
+    // If this fails because of a new tool, make sure that it really changes nothing.
+    for (const name of ['marketing', 'reader']) {
+      expect((await listTools(`${name}@example.com`)).sort()).toEqual([...READING].sort());
+    }
+  });
+
+  it('refuses every change from a reader, and nothing else', async () => {
+    const { id } = await add('2026-08-31', 'Expenses:Hosting', '1.00');
+    for (const email of ['marketing@example.com', 'reader@example.com']) {
+      await expect(callTool('delete_transaction', { id }, email)).rejects.toThrow('disabled');
+      for (const method of ['GET', 'POST']) {
+        const response = await send('/import', { method }, context(email));
+        expect(response.status).toBe(403);
+        expect(await response.text()).toContain('can only read here');
+      }
+      expect((await send('/ledger.beancount', {}, context(email))).status).toBe(200);
+      expect(await callTool('monthly_report', { month: '2026-08' }, email)).toContain('$1.00');
+    }
+    expect(await ledger()).toHaveLength(1);
+    await callTool('delete_transaction', { id }, 'accountant@example.com');
+    const { changes: history } = JSON.parse(await callTool('list_changes', { limit: 1 }));
+    expect(history).toMatchObject([{ who: 'accountant@example.com' }]);
+  });
+
+  it('refuses someone without a role, even if Access let them in', async () => {
+    const response = await send('/mcp', {}, context('stranger@example.com'));
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain('stranger@example.com has no role');
+    const nameless = { access: { aud: 'test', getIdentity: async () => undefined } };
+    expect((await send('/mcp', {}, nameless as never)).status).toBe(403);
+  });
+
+  it('refuses everyone if the roles are missing or have a mistake', async () => {
+    for (const ROLES of [
+      '',
+      'oops',
+      '[]',
+      '{"owner@example.com": "admin"}',
+      '{"owner@example.com": "toString"}',
+      '{"owner@example.com": "owner", "reader@example.com": "reader"}',
+      '{"owner@example.com": "owner", "Owner@example.com": "read-only"}',
+    ]) {
+      const request = new Request('https://ledger.example.com/ledger.beancount');
+      const response = await worker.fetch(request as never, { ...env, ROLES }, context());
+      expect(response.status).toBe(403);
+    }
   });
 });
 

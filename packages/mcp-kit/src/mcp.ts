@@ -1,11 +1,38 @@
-import {
-  type CallToolResult,
-  createMcpHandler,
-  type McpServer,
-} from '@modelcontextprotocol/server';
+import { type CallToolResult, createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import type { Person } from './access.ts';
 
-/** Marks a tool that changes nothing, so clients can run it without asking. */
+/**
+ * Marks a tool that changes nothing. Clients can run it without asking, and people who can
+ * only read can use it. **Every tool without this is refused to them**, so a tool that
+ * changes anything must never have it.
+ */
 export const READ_ONLY = { readOnlyHint: true } as const;
+
+/** A server that offers a person only the tools their role allows. */
+export function mcpServer(name: string, instructions: string, person: Person): McpServer {
+  const reader = `\n\nThis person's role (${person.role}) can only read here. Tools that change \
+things are turned off. If they ask for a change, say that someone with another role has to make it.`;
+  const server = new McpServer(
+    { name, version: '1.0.0' },
+    { instructions: person.canChange ? instructions : instructions + reader },
+  );
+  if (!person.canChange) {
+    const register = server.registerTool.bind(server) as (
+      ...args: unknown[]
+    ) => ReturnType<McpServer['registerTool']>;
+    server.registerTool = ((
+      tool: string,
+      config: { annotations?: { readOnlyHint?: boolean } },
+      run: unknown,
+    ) => {
+      const registered = register(tool, config, run);
+      // Leaves it out of the list, and refuses a call to it.
+      if (config.annotations?.readOnlyHint !== true) registered.disable();
+      return registered;
+    }) as McpServer['registerTool'];
+  }
+  return server;
+}
 
 /** Answers an MCP request with a server built just for it. Nothing is kept between requests. */
 export function serveMcp(request: Request, build: () => McpServer): Promise<Response> {
