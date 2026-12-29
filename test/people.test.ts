@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { addOwner } from '../scripts/owner.ts';
-import type { PersonWithRole } from '../src/dashboard-types.ts';
+import type { PersonWithRole, RoleHistory } from '../src/dashboard-types.ts';
 import { callTool, context, listTools, post, send } from './helpers.ts';
 
 const NEW = 'new@example.com';
@@ -14,6 +14,9 @@ const people = async () => {
 const history = async () =>
   (await env.DB.prepare('SELECT who, action, details, area FROM changes ORDER BY id').all())
     .results;
+
+const shown = async (query = '') =>
+  (await send(`/app/api/people/history${query}`)).json<RoleHistory>();
 
 describe('an owner', () => {
   it('can add someone, change their role and remove them, right away', async () => {
@@ -80,11 +83,46 @@ describe('an owner', () => {
   });
 });
 
+describe('the history', () => {
+  it('says who did what, with the newest first, and nothing from the books', async () => {
+    await callTool('open_account', { account: 'Expenses:Travel', tax_category: null });
+    await post('people/add', { email: NEW, role: 'marketing' });
+    await post('people/change', { email: NEW, role: 'accountant' });
+    await post('people/remove', { email: NEW });
+    const change = {
+      id: expect.any(Number),
+      at: expect.stringMatching(/^\d{4}-.*Z$/),
+      who: 'owner@example.com',
+      email: NEW,
+    };
+    expect(await shown()).toEqual({
+      changes: [
+        { ...change, before: 'accountant', role: null },
+        { ...change, before: 'marketing', role: 'accountant' },
+        { ...change, before: null, role: 'marketing' },
+      ],
+      more: false,
+    });
+  });
+
+  it('comes in pages, without missing or repeating any', async () => {
+    for (let n = 0; n < 21; n++) {
+      await post('people/add', { email: `p${n}@example.com`, role: 'read-only' });
+    }
+    const first = await shown();
+    expect([first.changes.length, first.more]).toEqual([20, true]);
+    const rest = await shown(`?before=${first.changes.at(-1)?.id}`);
+    expect(rest).toMatchObject({ changes: [{ email: 'p0@example.com' }], more: false });
+    expect((await send('/app/api/people/history?before=x')).status).toBe(400);
+  });
+});
+
 it('refuses everyone else, who also cannot see the list', async () => {
   const before = await people();
   for (const name of ['accountant', 'marketing', 'reader', 'stranger']) {
     const email = `${name}@example.com`;
     expect((await send('/app/api/people', {}, context(email))).status).toBe(403);
+    expect((await send('/app/api/people/history', {}, context(email))).status).toBe(403);
     for (const [action, body] of [
       ['add', { email: NEW, role: 'owner' }],
       ['change', { email, role: 'owner' }],
@@ -104,8 +142,14 @@ it('has no tool for it, so no app can let anyone in', async () => {
 it('gets its first owner from a command, which also works on someone with a role', async () => {
   await env.DB.exec('DELETE FROM people');
   for (const email of ["O'Neil@example.com", 'owner@example.com', 'owner@example.com']) {
-    await env.DB.prepare(addOwner(email)).run();
+    for (const statement of addOwner(email)) await env.DB.prepare(statement).run();
   }
   expect(await people()).toEqual({ "o'neil@example.com": 'owner', 'owner@example.com': 'owner' });
+  const { changes } = await shown();
+  expect(changes.map(({ who, email, before, role }) => [who, email, before, role])).toEqual([
+    ['npm run owner', 'owner@example.com', 'owner', 'owner'],
+    ['npm run owner', 'owner@example.com', null, 'owner'],
+    ['npm run owner', "o'neil@example.com", null, 'owner'],
+  ]);
   for (const bad of [undefined, 'owner']) expect(() => addOwner(bad)).toThrow('npm run owner');
 });

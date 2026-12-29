@@ -19,6 +19,25 @@ export interface PersonWithRole {
   changed_by: string;
 }
 
+/** A time that someone got, changed or lost their role. */
+export interface RoleChange {
+  id: number;
+  at: string;
+  who: string;
+  email: string;
+  /** Null if they were added. */
+  before: string | null;
+  /** Null if they were removed. */
+  role: string | null;
+}
+
+export interface RoleHistory {
+  /** The newest is first. */
+  changes: RoleChange[];
+  /** Whether there are older ones. */
+  more: boolean;
+}
+
 export interface ConnectedApp {
   id: string;
   name: string;

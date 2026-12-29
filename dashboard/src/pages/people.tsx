@@ -1,5 +1,7 @@
 import {
+  infiniteQueryOptions,
   queryOptions,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -22,13 +24,22 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { api, meQuery, type PersonWithRole } from '@/lib/api';
+import { api, meQuery, type PersonWithRole, type RoleChange, type RoleHistory } from '@/lib/api';
 import { AREAS, type Area, ROLES, type Role } from '../../../src/roles.ts';
 
 const ROLE_NAMES = Object.keys(ROLES) as Role[];
 const peopleQuery = queryOptions({
   queryKey: ['people'],
   queryFn: () => api<PersonWithRole[]>('people'),
+});
+
+/** Its key starts like the one above, so that both are read again after a change. */
+const historyQuery = infiniteQueryOptions({
+  queryKey: [...peopleQuery.queryKey, 'history'],
+  queryFn: ({ pageParam }) =>
+    api<RoleHistory>(`people/history${pageParam === null ? '' : `?before=${pageParam}`}`),
+  initialPageParam: null as number | null,
+  getNextPageParam: ({ changes, more }) => (more ? changes.at(-1)?.id : undefined),
 });
 
 interface Change {
@@ -94,6 +105,7 @@ function Manage() {
           )}
         </CardContent>
       </Card>
+      <History />
       <WhatRolesDo />
     </>
   );
@@ -246,6 +258,58 @@ function Row({
       )}
     </li>
   );
+}
+
+function History() {
+  const { data, error, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useInfiniteQuery(historyQuery);
+  const changes = data?.pages.flatMap((page) => page.changes);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>History</CardTitle>
+        <CardDescription>
+          Who added, changed or removed someone. The newest is first.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {changes?.length === 0 && <Empty>Nothing has changed yet</Empty>}
+        {changes && changes.length > 0 && (
+          <ul aria-label="History" className="divide-y text-sm">
+            {changes.map((change) => (
+              <li key={change.id} className="py-3 first:pt-0">
+                <div className="break-words">{happened(change)}</div>
+                <div className="break-words text-muted-foreground">
+                  By {change.who} on{' '}
+                  {new Date(change.at).toLocaleString(undefined, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {error ? <Problem error={error} /> : !changes && <Loading />}
+        {hasNextPage && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isFetchingNextPage}
+            onClick={() => fetchNextPage()}
+          >
+            Show older changes
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function happened({ email, before, role }: RoleChange): string {
+  if (role === null) return `Removed ${email}, who was ${before}`;
+  if (before === null) return `Added ${email} as ${role}`;
+  return `Changed ${email} from ${before} to ${role}`;
 }
 
 function RoleOptions() {

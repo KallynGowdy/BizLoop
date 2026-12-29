@@ -27,7 +27,7 @@ try {
   } else if (command === 'owner') {
     const [id, email, ...extra] = args;
     const business = findBusiness(businesses, id);
-    const sql = addOwner(email);
+    const sql = addOwner(email).join(';\n');
     if (extra.length) throw new Error(`Didn't expect "${extra.join(' ')}"`);
     if (!runWrangler(business, ['d1', 'execute', 'DB', '--remote', '--command', sql])) {
       throw new Error("That didn't work. If there's no such table, deploy the business first");

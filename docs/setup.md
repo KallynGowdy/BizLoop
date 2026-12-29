@@ -99,6 +99,7 @@ has its own, and anyone without a role is refused.
   each email, add theirs there. If it allows your company's domain, only people from outside need it.
 - **A change counts right away**, also for apps that are already connected. Removing someone also
   disconnects their apps. Take them out of Access too, if it lists them.
+- **Every change is kept** in the history on that page, with who made it.
 - **You can't change your own role**, so a business always has an owner. To hand it over, make someone
   else an owner, and they can remove you.
 - **Claude can't do this**, not even for an owner, so nothing it reads can trick it into letting someone in.

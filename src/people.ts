@@ -5,19 +5,30 @@
 import { refuse } from './access.ts';
 import { logChange } from './changes.ts';
 import { disconnectAll } from './connect.ts';
-import type { PersonWithRole } from './dashboard-types.ts';
+import type { PersonWithRole, RoleChange, RoleHistory } from './dashboard-types.ts';
 import type { Env } from './env.ts';
 import { isRole, type Person, parseEmail } from './roles.ts';
+
+const HISTORY_PAGE = 20;
 
 /** Answers `/app/api/people`, and what's under it. */
 export async function servePeople(request: Request, env: Env, owner: Person): Promise<Response> {
   if (owner.role !== 'owner') return refuse('Only an owner can see or change who has a role');
-  const action = `${request.method} ${new URL(request.url).pathname.replace('/app/api/', '')}`;
+  const { pathname, searchParams } = new URL(request.url);
+  const action = `${request.method} ${pathname.replace('/app/api/', '')}`;
   if (action === 'GET people') {
     const { results } = await env.DB.prepare(
       'SELECT email, role, changed_at, changed_by FROM people ORDER BY email',
     ).all<PersonWithRole>();
     return Response.json(results, { headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (action === 'GET people/history') {
+    // The ID of the oldest change that's already shown.
+    const before = Number(searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+    if (!Number.isSafeInteger(before)) return new Response('Before which?', { status: 400 });
+    return Response.json(await readHistory(env.DB, before), {
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
   if (!['POST people/add', 'POST people/change', 'POST people/remove'].includes(action)) {
     return new Response('Not found', { status: 404 });
@@ -72,4 +83,16 @@ export async function servePeople(request: Request, env: Env, owner: Person): Pr
         ],
   );
   return Response.json({});
+}
+
+async function readHistory(db: D1Database, before: number): Promise<RoleHistory> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, at, who, details->>'$.email' AS email, details->>'$.before' AS before,
+         details->>'$.role' AS role
+       FROM changes WHERE area = 'people' AND id < ? ORDER BY id DESC LIMIT ?`,
+    )
+    .bind(before, HISTORY_PAGE + 1)
+    .all<RoleChange>();
+  return { changes: results.slice(0, HISTORY_PAGE), more: results.length > HISTORY_PAGE };
 }

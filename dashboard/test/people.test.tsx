@@ -68,6 +68,47 @@ it('asks before it removes someone', async () => {
   expect(made.changes).toEqual([['people/remove', { email: 'books@example.com' }]]);
 });
 
+it('shows the history, older changes when asked, and a new one right away', async () => {
+  const made = worker();
+  const change = { at: '2026-12-01T12:00:00Z', who: 'someone@example.com' };
+  const all = [
+    { ...change, id: 3, email: 'a@example.com', before: 'marketing', role: null },
+    { ...change, id: 2, email: 'a@example.com', before: 'read-only', role: 'marketing' },
+    { ...change, id: 1, email: 'a@example.com', before: null, role: 'read-only' },
+  ];
+  made.answerHistory = (before) => {
+    const older = all.filter(({ id }) => before === null || id < Number(before));
+    return { changes: older.slice(0, 2), more: older.length > 2 };
+  };
+  const user = open('/people');
+  const lines = async () =>
+    within(await screen.findByRole('list', { name: 'History' }))
+      .getAllByRole('listitem')
+      .map((item) => item.firstChild?.textContent);
+  const newest = [
+    'Removed a@example.com, who was marketing',
+    'Changed a@example.com from read-only to marketing',
+  ];
+  expect(await lines()).toEqual(newest);
+  await user.click(screen.getByRole('button', { name: 'Show older changes' }));
+  await screen.findByText('Added a@example.com as read-only');
+  expect(await lines()).toEqual([...newest, 'Added a@example.com as read-only']);
+  expect(screen.queryByRole('button', { name: 'Show older changes' })).toBeNull();
+
+  all.unshift({
+    ...change,
+    id: 4,
+    email: 'books@example.com',
+    before: 'accountant',
+    role: 'owner',
+  });
+  await user.selectOptions(screen.getByLabelText('Role of books@example.com'), 'owner');
+  await user.click(screen.getByRole('button', { name: 'Save the role of books@example.com' }));
+  expect(
+    await screen.findByText('Changed books@example.com from accountant to owner'),
+  ).toBeTruthy();
+});
+
 it.each(['accountant', 'marketing', 'read-only'])('is not for %s', async (role) => {
   new FakeWorker(role);
   open('/people');

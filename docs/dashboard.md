@@ -10,7 +10,7 @@ Worker, and [the same sign-in and roles](setup.md) cover it.
 | **Transactions**   | Search and filter them. Owners and accountants can also give uncategorized ones an account, one or many at a time, and confirm the ones that need review                                       |
 | **Import**         | Add transactions from a bank's or card's [CSV file](ledger.md#csv-files), after checking what would be added. Only for owners and accountants                                                  |
 | **Google Ads**     | Marketing goals and how they're going, each campaign's budget, cost, clicks and conversions, and each draft's exact changes. Owners and marketing can set goals, and publish or discard drafts |
-| **People**         | Who has which role. Owners add and remove people here. [Nobody else sees it](setup.md#people-and-roles)                                                                                        |
+| **People**         | Who has which role. Owners add and remove people here, and see who changed what. [Nobody else sees it](setup.md#people-and-roles)                                                              |
 | **Connected apps** | The address for Claude, and what you've connected, with a button to disconnect it                                                                                                              |
 
 People see only the areas that the business uses. Every role can see all of them, but only change what

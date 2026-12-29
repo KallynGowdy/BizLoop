@@ -2,7 +2,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { cleanup, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, vi } from 'vitest';
-import type { Account, PersonWithRole, Transaction } from '@/lib/api';
+import type { Account, PersonWithRole, RoleHistory, Transaction } from '@/lib/api';
 import type { Me } from '../../src/dashboard-types.ts';
 import { createApp } from '../src/app.tsx';
 
@@ -51,6 +51,8 @@ export class FakeWorker {
   calls: { name: string; args: Args }[] = [];
   uploads: FormData[] = [];
   people: PersonWithRole[] = [];
+  /** Answers `/app/api/people/history`, given its `before`. */
+  answerHistory: (before: string | null) => RoleHistory = () => ({ changes: [], more: false });
   /** What was asked of `/app/api/people`, and why it's refused, if it is. */
   changes: [string, unknown][] = [];
   refusal: string | undefined;
@@ -84,7 +86,10 @@ export class FakeWorker {
       mcp_url: 'https://bizloop.example.com/mcp',
     };
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-      switch (String(url)) {
+      const [path, query] = String(url).split('?');
+      switch (path) {
+        case '/app/api/people/history':
+          return Response.json(this.answerHistory(new URLSearchParams(query).get('before')));
         case '/app/api/me':
           return Response.json(me);
         case '/app/api/apps':
