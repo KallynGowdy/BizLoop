@@ -21,6 +21,30 @@ You can publish a draft from Claude or from the [dashboard](dashboard.md).
 It can create and edit responsive search ads, turn ads, ad groups and campaigns on or off, change
 daily budgets, and add keywords. It can read everything.
 
+## Marketing goals
+
+Tell Claude what your marketing is for, such as "I want 30 bookings a month for under $15 each", and ask
+it to save that as goals. Or add them on the **Google Ads** page of the [dashboard](dashboard.md). Then ask
+things like "which goals are off track, and what would you change?" Claude is told to read the goals before
+it plans any ads.
+
+A goal is a sentence in your own words. It can also have a number to reach:
+
+| Measure             | The target is the | On track means                            |
+| ------------------- | ----------------- | ----------------------------------------- |
+| Conversions, clicks | Least you want    | At an even pace, counting the days so far |
+| Spend               | Most you want     | At an even pace, counting the days so far |
+| Cost per conversion | Most you want     | The result so far is at or below it       |
+| Return on ad spend  | Least you want    | The result so far is at or above it       |
+
+It's for a whole ad account or one campaign, and either for each calendar month or between two dates. The
+results come from Google. Conversions depend on conversion tracking in your ad account, and some are
+counted days later.
+
+**A goal never lets Claude publish anything.** Every change still needs its own draft and your agreement.
+A spend goal isn't a limit either: `MAX_DAILY_BUDGET` is. Owners and marketing can set goals, and everyone
+can see them. A business can have 20.
+
 ## Keys
 
 1. In a Google Ads [manager account](https://ads.google.com/home/tools/manager-accounts/), open

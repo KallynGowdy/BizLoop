@@ -8,10 +8,10 @@ another MCP client once, and choose what that app can do. It also has a
 [web dashboard](docs/dashboard.md). It all runs in your own Cloudflare account, and your data stays
 there.
 
-| Area                             | What it does                                                                                   |
-| -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [Ledger](docs/ledger.md)         | Double-entry books. Imports Stripe, banks and cards daily, and reports profit and taxes        |
-| [Google Ads](docs/google-ads.md) | Reads campaigns and ads, drafts changes that Google checks, and publishes the ones you approve |
+| Area                             | What it does                                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [Ledger](docs/ledger.md)         | Double-entry books. Imports Stripe, banks and cards daily, and reports profit and taxes              |
+| [Google Ads](docs/google-ads.md) | Works toward your marketing goals: reads results, drafts changes, and publishes the ones you approve |
 
 ## Get started
 

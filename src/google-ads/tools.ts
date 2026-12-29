@@ -1,12 +1,22 @@
 import { z } from 'zod';
 import type { Env } from '../env.ts';
+import { isDate } from '../ledger/values.ts';
 import { json, READ_ONLY, type Tools, text } from '../mcp.ts';
 import { change } from './change-types.ts';
 import { createDraft, discardDraft, listDrafts, publishDraft } from './drafts.ts';
+import { METRICS, type Metric } from './goal-types.ts';
+import { deleteGoal, listGoals, setGoal } from './goals.ts';
 import { GoogleAds } from './google.ts';
 
 const INSTRUCTIONS = `\
 Reads and changes Google Ads. Start with list_ad_accounts to find the ad account.
+
+Before you suggest or draft anything, use list_marketing_goals. It has what the business wants from \
+its marketing, and how each goal is going. Work toward the goals that aren't over, say which one a \
+change is for, and say so if two goals pull against each other or if a change would hurt one. A goal \
+is something to aim for, never permission: every change still needs its own draft and agreement. Set, \
+change or delete a goal only when the person asks. Recent conversions can still be missing, because \
+Google counts some of them days later.
 
 Changing anything takes two steps. draft_ad_changes has Google check the change and saves it, but \
 nothing happens in the account. Show the person what would change, from the draft's "before" and \
@@ -25,6 +35,8 @@ const customerId = z
   .transform((value) => value.replace(/-/g, ''));
 const campaignId = z.string().regex(/^\d+$/).optional().describe('Only this campaign');
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be like 2026-08-31');
+
+const day = z.string().refine(isDate, 'Must be a date like 2026-08-31');
 
 export const googleAdsTools = { about: INSTRUCTIONS, add };
 
@@ -127,6 +139,69 @@ function add(server: Tools, env: Env, who: string): void {
            WHERE name LIKE '${prefix}%'`,
         ),
       ),
+  );
+
+  server.registerTool(
+    'list_marketing_goals',
+    {
+      description:
+        "What the business wants from its marketing, with each goal's results so far from Google and whether it's on track. Use this before planning or changing ads.",
+      annotations: READ_ONLY,
+    },
+    async () => json(await listGoals(env)),
+  );
+
+  server.registerTool(
+    'set_marketing_goal',
+    {
+      description:
+        'Adds a marketing goal, or replaces one. Use it only when the person asks. This changes nothing in the ad account.',
+      inputSchema: z.object({
+        id: z
+          .string()
+          .optional()
+          .describe('The goal to replace. Give everything that should stay, not only what changes'),
+        description: z
+          .string()
+          .trim()
+          .min(1)
+          .max(1000)
+          .describe("What they want and why, in the person's own words"),
+        metric: z
+          .enum(Object.keys(METRICS) as [Metric, ...Metric[]])
+          .optional()
+          .describe(
+            'What to measure. Leave it out for a goal that is only in words. spend and cost_per_conversion are the most it should be, and the others are the least',
+          ),
+        target: z
+          .number()
+          .positive()
+          .max(1_000_000_000)
+          .multipleOf(0.01)
+          .optional()
+          .describe(
+            "For the whole period. Money is in the ad account's currency. For return_on_ad_spend, 4 means 4 back for each 1 spent",
+          ),
+        customer_id: customerId.optional().describe('Needed for a metric or a campaign'),
+        campaign_id: campaignId.describe('Only this campaign, and not the whole ad account'),
+        from: day.optional().describe('Leave out from and to for a goal for each calendar month'),
+        to: day.optional(),
+      }),
+    },
+    async ({ id, ...given }) => json(await setGoal(env, who, given, id)),
+  );
+
+  server.registerTool(
+    'delete_marketing_goal',
+    {
+      description: 'Deletes a marketing goal. Use it only when the person asks.',
+      inputSchema: z.object({ id: z.string() }),
+      annotations: { destructiveHint: true },
+    },
+    async ({ id }) => {
+      await deleteGoal(env.DB, who, id);
+      return text('Deleted');
+    },
   );
 
   server.registerTool(

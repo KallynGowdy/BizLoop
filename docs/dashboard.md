@@ -4,12 +4,12 @@ Each business has a web dashboard on its own Worker, at `/app`, such as
 `https://bizloop-acme.example.workers.dev/app`. There's nothing more to set up: it deploys with the
 Worker, and [the same sign-in and roles](setup.md) cover it.
 
-| Page               | What it shows                                                                                                                          |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Overview**       | What needs attention, profit this month, income and expenses for 12 months, balances and the biggest expenses                          |
-| **Transactions**   | Search and filter them. Owners and accountants can also confirm or change the account of each one that needs review                    |
-| **Google Ads**     | Each campaign's budget, cost, clicks and conversions, and each draft's exact changes. Owners and marketing can publish or discard them |
-| **Connected apps** | The address for Claude, and what you've connected, with a button to disconnect it                                                      |
+| Page               | What it shows                                                                                                                                                                                  |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview**       | What needs attention, profit this month, income and expenses for 12 months, balances and the biggest expenses                                                                                  |
+| **Transactions**   | Search and filter them. Owners and accountants can also confirm or change the account of each one that needs review                                                                            |
+| **Google Ads**     | Marketing goals and how they're going, each campaign's budget, cost, clicks and conversions, and each draft's exact changes. Owners and marketing can set goals, and publish or discard drafts |
+| **Connected apps** | The address for Claude, and what you've connected, with a button to disconnect it                                                                                                              |
 
 People see only the areas that the business uses. Every role can see all of them, but only change what
 the role allows.

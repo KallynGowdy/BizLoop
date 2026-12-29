@@ -3,20 +3,15 @@ import { useState } from 'react';
 import { type Column, DataTable } from '@/components/data-table';
 import { Empty, Loading, PageTitle, Problem } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { adAccountsQuery } from '@/lib/ad-accounts';
 import { meQuery, toolQuery } from '@/lib/api';
-import { count, dashed, micros, statusName } from '@/lib/format';
+import { count, micros, statusName } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Drafts } from '@/pages/drafts';
+import { Goals } from '@/pages/goals';
 import { addDays } from '../../../src/ledger/values.ts';
-
-interface AdAccounts {
-  direct: string[];
-  under_manager?: {
-    customerClient: { id: string; descriptiveName?: string; manager?: boolean; status?: string };
-  }[];
-}
 
 interface Campaign {
   campaign: { id: string; name: string; status: string };
@@ -81,8 +76,8 @@ export function Ads() {
   const { today } = useSuspenseQuery(meQuery).data;
   const [days, setDays] = useState(30);
   const [chosen, setChosen] = useState('');
-  const accounts = useQuery(toolQuery<AdAccounts>('list_ad_accounts'));
-  const choices = adAccounts(accounts.data);
+  const accounts = useQuery(adAccountsQuery);
+  const choices = accounts.data ?? [];
   const customer = chosen || choices[0]?.id;
   // Today isn't over, so it's left out.
   const period = { from: addDays(today, -days), to: addDays(today, -1) };
@@ -95,7 +90,8 @@ export function Ads() {
 
   return (
     <div className="space-y-6">
-      <PageTitle about={`${period.from} to ${period.to}`}>Google Ads</PageTitle>
+      <PageTitle>Google Ads</PageTitle>
+      <Goals />
       <div className="flex flex-wrap gap-3">
         <NativeSelect
           aria-label="Period"
@@ -125,6 +121,9 @@ export function Ads() {
       <Card>
         <CardHeader>
           <CardTitle>Campaigns</CardTitle>
+          <CardDescription>
+            {period.from} to {period.to}
+          </CardDescription>
         </CardHeader>
         <CardContent className={cn(campaigns.isPlaceholderData && 'opacity-60')}>
           {error ? (
@@ -148,16 +147,4 @@ export function Ads() {
       <Drafts />
     </div>
   );
-}
-
-function adAccounts(data: AdAccounts | undefined): { id: string; name: string }[] {
-  const found = new Map<string, string>();
-  for (const { customerClient: client } of data?.under_manager ?? []) {
-    // Campaigns are in the accounts under a manager, and not in the manager itself.
-    // One that's closed can't be asked.
-    if (client.manager || (client.status ?? 'ENABLED') !== 'ENABLED') continue;
-    found.set(client.id, client.descriptiveName || dashed(client.id));
-  }
-  if (!found.size) for (const id of data?.direct ?? []) found.set(id, dashed(id));
-  return [...found].map(([id, name]) => ({ id, name }));
 }

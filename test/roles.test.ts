@@ -21,8 +21,15 @@ const ADS = [
   'query_ads',
   'find_ad_fields',
   'list_ad_drafts',
+  'list_marketing_goals',
 ];
-const CHANGE_ADS = ['draft_ad_changes', 'publish_ad_draft', 'discard_ad_draft'];
+const CHANGE_ADS = [
+  'draft_ad_changes',
+  'publish_ad_draft',
+  'discard_ad_draft',
+  'set_marketing_goal',
+  'delete_marketing_goal',
+];
 const as = (name: string, scopes?: string[]) => ({
   email: `${name}@example.com`,
   ...(scopes && { scopes }),
