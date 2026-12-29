@@ -1,5 +1,6 @@
 import { json, logChange, McpServer, READ_ONLY, text } from '@bizloop/mcp-kit';
 import { z } from 'zod';
+import { closeAccount, openAccount, renameAccount, reopenAccount } from './accounts.ts';
 import { findTransactions, requireAccounts, type Transaction } from './books.ts';
 import { finishConnection, startConnection } from './connect.ts';
 import { addTransaction, categorize, deleteTransaction, updateTransaction } from './edit.ts';
@@ -89,15 +90,24 @@ export function ledgerServer(env: Env, who: string, origin: string): McpServer {
 
   server.registerTool(
     'list_accounts',
-    { description: 'Every account, with its balance and tax category.', annotations: READ_ONLY },
+    {
+      description:
+        'Every account, with its balance, its tax category, and the day it was closed if it was.',
+      annotations: READ_ONLY,
+    },
     async () => {
       const { results } = await db
         .prepare(
-          `SELECT a.name, a.tax_category, COALESCE(SUM(p.cents), 0) AS cents
+          `SELECT a.name, a.tax_category, a.closed_on, COALESCE(SUM(p.cents), 0) AS cents
            FROM accounts a LEFT JOIN postings p ON p.account = a.name
            GROUP BY a.name ORDER BY a.name`,
         )
-        .all<{ name: string; tax_category: string | null; cents: number }>();
+        .all<{
+          name: string;
+          tax_category: string | null;
+          closed_on: string | null;
+          cents: number;
+        }>();
       return json(results.map(({ cents, ...rest }) => ({ ...rest, balance: decimal(cents) })));
     },
   );
@@ -272,22 +282,50 @@ export function ledgerServer(env: Env, who: string, origin: string): McpServer {
   server.registerTool(
     'open_account',
     {
-      description: 'Opens an account, or sets the tax category of one that exists.',
+      description:
+        'Opens an account, or sets the tax category of one that exists. For a closed account, use reopen_account.',
       inputSchema: z.object({
         account,
         tax_category: z.string().nullable().describe('Like "Line 8: Advertising", or null'),
       }),
     },
     async ({ account: name, tax_category }) => {
-      await db.batch([
-        db
-          .prepare(
-            `INSERT INTO accounts (name, tax_category) VALUES (?, ?)
-             ON CONFLICT (name) DO UPDATE SET tax_category = excluded.tax_category`,
-          )
-          .bind(name, tax_category),
-        logChange(db, who, 'open_account', { name, tax_category }),
-      ]);
+      await openAccount(db, who, name, tax_category);
+      return text(`Saved ${name}`);
+    },
+  );
+
+  server.registerTool(
+    'rename_account',
+    {
+      description:
+        "Renames an account everywhere, including in past transactions, rules and bank connections. It can't merge two accounts, and accounts under this one keep their names.",
+      inputSchema: z.object({ account, new_name: account }),
+    },
+    async ({ account: name, new_name }) => {
+      await renameAccount(db, who, name, new_name);
+      return text(`${name} is now ${new_name}`);
+    },
+  );
+
+  server.registerTool(
+    'close_account',
+    {
+      description:
+        'Closes an account, so nothing new can be added to it. Past transactions stay, and still count in reports. Undo it with reopen_account.',
+      inputSchema: z.object({ account }),
+    },
+    async ({ account: name }) => text(`Closed ${name} on ${await closeAccount(env, who, name)}`),
+  );
+
+  server.registerTool(
+    'reopen_account',
+    {
+      description: 'Opens a closed account again.',
+      inputSchema: z.object({ account }),
+    },
+    async ({ account: name }) => {
+      await reopenAccount(db, who, name);
       return text(`${name} is open`);
     },
   );

@@ -87,12 +87,17 @@ export async function saveRows(
   account: string,
   rows: Row[],
 ): Promise<D1PreparedStatement[]> {
+  const key = await db
+    .prepare('SELECT export_key FROM accounts WHERE name = ?')
+    .bind(account)
+    .first<string>('export_key');
+  if (!key) throw new Error(`Not an account: ${account}`);
   const seen = new Map<string, number>();
   const saved = [];
   for (const row of rows) {
     // The export has no IDs of its own. The number tells two equal purchases on the
     // same day apart.
-    const text = JSON.stringify([account, row.date, row.description, row.cents]);
+    const text = JSON.stringify([key, row.date, row.description, row.cents]);
     const number = seen.get(text) ?? 0;
     seen.set(text, number + 1);
     saved.push({ ...row, account, import_id: `export:${await hash(`${text}#${number}`)}` });

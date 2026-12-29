@@ -163,6 +163,84 @@ it('finds transactions by account, text and review', async () => {
   expect(JSON.parse(await callTool('list_transactions', { limit: 1 })).more).toBe(true);
 });
 
+describe('accounts', () => {
+  const HOSTING = 'Expenses:Hosting';
+  const rename = (account: string, new_name: string) =>
+    callTool('rename_account', { account, new_name });
+  const list = async () => JSON.parse(await callTool('list_accounts')) as { name: string }[];
+
+  it('records the tax category there was before', async () => {
+    for (const tax_category of ['Line 9', null]) {
+      await callTool('open_account', { account: 'Expenses:Travel', tax_category });
+    }
+    const { changes: history } = JSON.parse(await callTool('list_changes'));
+    expect(history.map((change: { details: object }) => change.details)).toEqual([
+      {
+        name: 'Expenses:Travel',
+        before: { tax_category: 'Line 9' },
+        after: { tax_category: null },
+      },
+      { name: 'Expenses:Travel', before: null, after: { tax_category: 'Line 9' } },
+    ]);
+  });
+
+  it('renames an account in transactions and rules, and keeps its tax category', async () => {
+    await add('2026-08-31', HOSTING, '1.00');
+    await callTool('add_rule', { match: 'acme', account: HOSTING });
+    await rename(HOSTING, 'Expenses:Servers');
+    expect(amounts(await only())[0]).toBe('Expenses:Servers 1.00');
+    expect(JSON.parse(await callTool('list_rules')).at(-1).account).toBe('Expenses:Servers');
+    const accounts = await list();
+    expect(accounts.find((account) => account.name === HOSTING)).toBeUndefined();
+    expect(accounts.find((account) => account.name === 'Expenses:Servers')).toMatchObject({
+      balance: '1.00',
+      tax_category: 'Line 27b: Other expenses',
+    });
+    const { changes: history } = JSON.parse(await callTool('list_changes', { limit: 1 }));
+    expect(history).toMatchObject([
+      { action: 'rename_account', details: { before: HOSTING, after: 'Expenses:Servers' } },
+    ]);
+  });
+
+  it('refuses a rename that would merge, change the kind, or break imports', async () => {
+    const before = await list();
+    await expect(rename(HOSTING, 'Expenses:Software')).rejects.toThrow("can't merge");
+    await expect(rename(HOSTING, 'Assets:Hosting')).rejects.toThrow('must stay under Expenses');
+    await expect(rename('Assets:Stripe', 'Assets:Other')).rejects.toThrow("can't be renamed");
+    await expect(rename('Expenses:Nope', 'Expenses:Other')).rejects.toThrow('Not an account');
+    expect(await list()).toEqual(before);
+  });
+
+  it('closes an account to anything new, but lets its past be corrected', async () => {
+    const { id } = await add('2026-08-31', HOSTING, '1.00');
+    await callTool('close_account', { account: HOSTING });
+    await expect(add('2026-08-31', HOSTING, '1.00')).rejects.toThrow(`Closed: ${HOSTING}`);
+    await expect(callTool('add_rule', { match: 'acme', account: HOSTING })).rejects.toThrow(
+      'Closed',
+    );
+    await callTool('update_transaction', { id, payee: 'Renamed' });
+    expect((await only()).payee).toBe('Renamed');
+    expect(await callTool('monthly_report', { month: '2026-08' })).toContain('| Hosting | $1.00');
+    await callTool('reopen_account', { account: HOSTING });
+    await add('2026-08-31', HOSTING, '1.00');
+  });
+
+  it('says what has to happen before an account can close', async () => {
+    const close = (account: string) => callTool('close_account', { account });
+    await add('2026-08-31', CHECKING, '5.00', 'Equity:OwnerContributions');
+    await expect(close(CHECKING)).rejects.toThrow('it still holds 5.00');
+    await expect(close('Expenses:Advertising')).rejects.toThrow('1 rule(s) use it');
+    await expect(close('Income:Refunds')).rejects.toThrow("can't be closed");
+  });
+
+  it('closes after the last transaction, and exports that', async () => {
+    await add('2099-01-02', HOSTING, '1.00');
+    await callTool('close_account', { account: HOSTING });
+    const saved = await (await send('/ledger.beancount')).text();
+    expect(saved).toContain('\n2099-01-02 close Expenses:Hosting\n');
+  });
+});
+
 describe('summarize', () => {
   const ask = async (question: object) =>
     JSON.parse(await callTool('summarize', { account: 'Expenses', ...question }));

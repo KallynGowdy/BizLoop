@@ -12,6 +12,20 @@ export const OWNER_TOOK_OUT = 'Equity:OwnerDraws';
 export const UNCATEGORIZED_INCOME = 'Income:Uncategorized';
 export const UNCATEGORIZED_EXPENSES = 'Expenses:Uncategorized';
 
+/** Accounts that the code names, so they always have to exist and be open. */
+export const IMPORTER_ACCOUNTS: ReadonlySet<string> = new Set([
+  STRIPE,
+  PAYOUTS,
+  SUSPENSE,
+  SALES_TAX,
+  REFUNDS,
+  STRIPE_FEES,
+  OWNER_PUT_IN,
+  OWNER_TOOK_OUT,
+  UNCATEGORIZED_INCOME,
+  UNCATEGORIZED_EXPENSES,
+]);
+
 export interface Posting {
   account: string;
   cents: number;
@@ -166,11 +180,22 @@ export async function knownImports(db: D1Database, ids: string[]): Promise<Set<s
   return new Set(results.map((row) => row.import_id));
 }
 
-export async function requireAccounts(db: D1Database, names: string[]): Promise<void> {
-  const { results } = await db.prepare('SELECT name FROM accounts').all<{ name: string }>();
-  const open = new Set(results.map((row) => row.name));
-  const missing = names.filter((name) => !open.has(name));
+/** Checks that accounts are open. A closed one is fine if it's in `used` already. */
+export async function requireAccounts(
+  db: D1Database,
+  names: string[],
+  used: string[] = [],
+): Promise<void> {
+  const { results } = await db
+    .prepare('SELECT name, closed_on FROM accounts')
+    .all<{ name: string; closed_on: string | null }>();
+  const accounts = new Map(results.map((row) => [row.name, row.closed_on]));
+  const missing = names.filter((name) => !accounts.has(name));
   if (missing.length) {
     throw new Error(`Not an account: ${missing.join(', ')}. Use list_accounts or open_account`);
+  }
+  const closed = names.filter((name) => accounts.get(name) && !used.includes(name));
+  if (closed.length) {
+    throw new Error(`Closed: ${closed.join(', ')}. Use another account, or reopen_account`);
   }
 }

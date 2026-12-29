@@ -53,6 +53,7 @@ export async function updateTransaction(
   await requireAccounts(
     db,
     after.postings.map((p) => p.account),
+    before.postings.map((p) => p.account),
   );
   const source = before.source_account;
   if (source && amountIn(before, source) !== amountIn(after, source)) {

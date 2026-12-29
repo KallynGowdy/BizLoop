@@ -46,7 +46,8 @@ async function accounts(db: D1Database): Promise<string[]> {
   const { results } = await db
     .prepare(
       `SELECT name FROM accounts
-       WHERE name LIKE 'Assets:Bank:%' OR name LIKE 'Liabilities:%' ORDER BY name`,
+       WHERE closed_on IS NULL AND (name LIKE 'Assets:Bank:%' OR name LIKE 'Liabilities:%')
+       ORDER BY name`,
     )
     .all<{ name: string }>();
   return results.map((row) => row.name);

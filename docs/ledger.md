@@ -73,6 +73,19 @@ Each import also compares the ledger with what Stripe and each bank say they hol
 difference can go away by the next day. One that stays means something is missing, counted
 twice or in the wrong account.
 
+## Accounts
+
+Accounts are the categories in your books, such as `Expenses:Hosting`. Ask Claude to open, rename or
+close them, or to set the line of the tax report an expense goes on.
+
+- **Renaming** changes the name in past transactions and reports too. It can't merge two accounts, or
+  turn an expense into anything but an expense.
+- **Closing** keeps the past and stops anything new. A bank, card or other balance has to be 0 first,
+  and rules, Stripe products and bank connections have to stop using the account. You can reopen it.
+
+A few accounts, such as `Assets:Stripe` and `Income:Refunds`, can't be renamed or closed, because
+imports and reports depend on them.
+
 ## Questions
 
 Ask things like "what did I spend with each company from March to May?" or "how much was hosting

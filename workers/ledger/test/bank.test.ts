@@ -114,9 +114,13 @@ async function run() {
   return results;
 }
 
-async function upload(rows: string[], header = 'Date,Description,Debit/Credit') {
+async function upload(
+  rows: string[],
+  header = 'Date,Description,Debit/Credit',
+  account = CHECKING,
+) {
   const form = new FormData();
-  form.set('account', CHECKING);
+  form.set('account', account);
   form.set('file', new File([[header, ...rows].join('\r\n')], 'bank export.csv'));
   // A real upload has a length, which Request leaves out here.
   const encoded = new Response(form);
@@ -296,4 +300,30 @@ it('explains an export it cannot read', async () => {
 it('reads US dates and an Amount column', async () => {
   await upload(['12/9/2026,Coffee,-4.50'], 'Date,Description,Amount');
   expect((await only()).date).toBe('2026-12-09');
+});
+
+it('keeps importing a renamed account, without adding anything twice', async () => {
+  const renamed = 'Assets:Bank:Main';
+  await connect();
+  plaid.add('t1', 5, { date: '2026-12-08' });
+  await run();
+  await upload(['2026-12-10,Lunch,-4.00']);
+  await callTool('rename_account', { account: CHECKING, new_name: renamed });
+  // The old name is free again, and is a different account.
+  await callTool('open_account', { account: CHECKING, tax_category: null });
+
+  expect((await upload(['2026-12-10,Lunch,-4.00'], undefined, renamed)).page).toContain('added 0');
+  expect((await upload(['2026-12-10,Lunch,-4.00'])).page).toContain('added 1');
+  plaid.add('t2', 6, { date: '2026-12-11' });
+  await run();
+  const sources = (await ledger()).map((entry) => entry.source_account);
+  expect(sources.filter((source) => source === renamed)).toHaveLength(3);
+  expect(sources).toHaveLength(4);
+});
+
+it('does not close an account that a bank is imported into', async () => {
+  await connect();
+  await expect(callTool('close_account', { account: CHECKING })).rejects.toThrow(
+    '1 bank account(s) are imported into it',
+  );
 });
